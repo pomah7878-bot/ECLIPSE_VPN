@@ -574,7 +574,8 @@ class EmailLoginTests(unittest.TestCase):
             smtp.login.assert_called_once_with("u", "p")
             msg = smtp.send_message.call_args[0][0]
             self.assertEqual(msg["To"], "a@example.com")
-            self.assertIn("123456", msg.get_content())
+            self.assertIn("123456", msg.get_body(preferencelist=("plain",)).get_content())
+            self.assertIn("123456", msg.get_body(preferencelist=("html",)).get_content())
             with mock.patch.dict(os.environ, {"SMTP_PORT": "587"}):
                 self.real_send("a@example.com", "123456", "Бренд")
             plain_cls.return_value.starttls.assert_called_once()
@@ -3264,6 +3265,71 @@ class SmtpSettingsTest(unittest.TestCase):
             texts = [b.text for row in integrations_smtp_menu_kb().inline_keyboard for b in row]
         self.assertTrue(any("smtp.mail.ru" in t or "env.mail.ru" in t for t in texts))
         self.assertFalse(any("sWPIRR8mgiAhqJ0yVTfo" in t for t in texts))  # пароль не показываем
+
+
+class BrandedEmailTest(unittest.TestCase):
+    """Письма уходят с HTML-версией в фирменном стиле, а не только текстом."""
+
+    @classmethod
+    def setUpClass(cls):
+        run_migrations()
+
+    def _capture(self, func, *args):
+        from unittest import mock
+        sent = {}
+
+        def fake_send(to, subject, body, html_body=None):
+            sent.update(to=to, subject=subject, body=body, html=html_body)
+
+        with mock.patch("bot.services.email_sender.send_message", fake_send), \
+                mock.patch("bot.services.email_sender._site_url", lambda: "https://example.com"):
+            func(*args)
+        return sent
+
+    def test_login_code_email_is_branded(self):
+        from bot.services.email_sender import send_login_code
+        sent = self._capture(send_login_code, "user@example.com", "123456", "ECLIPSE Unlimited")
+        page = sent["html"]
+        self.assertIn("123456", page)
+        self.assertIn("ECLIPSE Unlimited", page)
+        self.assertIn("https://example.com/static/logo.png", page)
+        self.assertIn("Ваш код входа", page)
+        self.assertIn("123456", sent["body"])  # текстовая версия тоже осталась
+        self.assertNotIn("$", page)            # все подстановки шаблона закрыты
+
+    def test_email_change_code_has_own_wording(self):
+        from bot.services.email_sender import send_email_change_code
+        sent = self._capture(send_email_change_code, "user@example.com", "777000", "ECLIPSE Unlimited")
+        self.assertIn("подтверждение новой почты", sent["subject"])
+        self.assertIn("Подтвердите новую почту", sent["html"])
+        self.assertIn("777000", sent["html"])
+
+    def test_test_message_has_no_code_block(self):
+        from bot.services.email_sender import send_test_message
+        sent = self._capture(send_test_message, "user@example.com", "ECLIPSE Unlimited")
+        self.assertIn("Почта настроена", sent["html"])
+        self.assertNotIn("letter-spacing:9px", sent["html"])
+
+    def test_message_has_text_and_html_parts(self):
+        from bot.services.email_sender import _build_message
+        msg = _build_message(
+            "user@example.com", "noreply@example.com", "Тема", "текст", "<html><body>hi</body></html>",
+        )
+        self.assertEqual(msg.get_content_type(), "multipart/alternative")
+        self.assertEqual([p.get_content_type() for p in msg.iter_parts()], ["text/plain", "text/html"])
+        self.assertTrue(msg["Date"])
+        self.assertTrue(msg["Message-ID"])
+
+    def test_brand_and_code_are_escaped(self):
+        from unittest import mock
+        from bot.services.email_sender import render_email
+        with mock.patch("bot.services.email_sender._site_url", lambda: "https://example.com"):
+            page = render_email(
+                "<b>Бренд</b>", subject="s", eyebrow="e", title="t", lead="l", code="<123>",
+            )
+        self.assertNotIn("<b>Бренд</b>", page)
+        self.assertIn("&lt;b&gt;Бренд&lt;/b&gt;", page)
+        self.assertIn("&lt;123&gt;", page)
 
 
 class AdminUserContactSearchTest(unittest.TestCase):

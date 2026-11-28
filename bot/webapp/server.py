@@ -4603,7 +4603,7 @@ async def handle_public_account_email_change_start(request: web.Request) -> web.
     from database.requests import create_email_login_code
     code = create_email_login_code(email)
     try:
-        await asyncio.to_thread(email_sender.send_login_code, email, code, get_effective_brand_name())
+        await asyncio.to_thread(email_sender.send_email_change_code, email, code, get_effective_brand_name())
     except Exception as e:
         logger.error(f"Смена почты: не удалось отправить код на {email}: {e}")
         return web.json_response(
