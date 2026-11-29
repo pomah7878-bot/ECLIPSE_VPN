@@ -3052,6 +3052,16 @@ class AdminContactEditTest(unittest.TestCase):
         self.assertIn('📞 Телефон', texts)
         self.assertIn('✉️ Почта', texts)
 
+    def test_contact_helpers_are_exported_from_requests(self):
+        from database import requests
+        for name in (
+            'set_account_phone', 'clear_account_phone', 'find_site_account_by_phone',
+            'site_account_phone', 'get_site_account_by_id', 'get_site_account_by_telegram_id',
+            'get_site_account_by_placeholder_user_id', 'clear_account_email',
+            'set_account_email', 'find_email_owner_accounts',
+        ):
+            self.assertTrue(hasattr(requests, name), f'{name} не экспортирован из database.requests')
+
     def test_safe_edit_or_send_calls_have_no_parse_mode_kwarg(self):
         # safe_edit_or_send сам хардкодит HTML; лишний kwarg роняет обработчик
         # нажатия кнопки ("что-то пошло не так").

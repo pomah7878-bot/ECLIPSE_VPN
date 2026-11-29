@@ -29,6 +29,7 @@ __all__ = [
     'phone_merge_blocker',
     'phone_unlink_blocker',
     'clear_account_phone',
+    'set_account_phone',
     'merge_site_account_into',
     'verify_telegram_link_token',
     'get_site_referrer_code_for_order',
