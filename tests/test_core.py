@@ -3042,6 +3042,62 @@ class FreeUnlinkedPhoneMigrationTest(unittest.TestCase):
         self.assertIsNone(row)
 
 
+class StealthNodeTest(unittest.TestCase):
+    """Изолированный stealth-узел: аддитивные файлы, без касания рабочих конфигов."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        import pathlib
+        cls.root = pathlib.Path(__file__).resolve().parents[1]
+        spec = importlib.util.spec_from_file_location(
+            "stealth_config", cls.root / "scripts/stealth_config.py"
+        )
+        cls.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.mod)
+
+    def test_config_is_valid_and_isolated(self):
+        cfg = self.mod.build_config(
+            target="example.com:443", port=2096, private_key="PRIVATE",
+            uuids=["11111111-1111-4111-8111-111111111111"],
+            short_id="a1b2c3d4e5f60718", spider_x="/stealth-1",
+            listen="0.0.0.0", log_file="/var/log/eclipse-stealth/xray.log",
+        )
+        self.assertEqual(cfg["inbounds"][0]["tag"], "stealth-reality")
+        self.assertEqual(cfg["inbounds"][0]["port"], 2096)
+        stream = cfg["inbounds"][0]["streamSettings"]
+        self.assertEqual(stream["network"], "raw")
+        self.assertEqual(stream["security"], "reality")
+        reality = stream["realitySettings"]
+        self.assertEqual(reality["target"], "example.com:443")
+        self.assertEqual(reality["serverNames"], ["example.com"])
+        self.assertEqual(reality["shortIds"], ["a1b2c3d4e5f60718"])
+        self.assertEqual(reality["spiderX"], "/stealth-1")
+        self.assertNotIn("api", cfg)  # не конфликтуем с основным Xray
+
+    def test_config_generator_creates_unique_ids(self):
+        cfg = self.mod.build_config(
+            target="example.com:443", port=2096, private_key="PRIVATE",
+            uuids=["11111111-1111-4111-8111-111111111111"],
+            short_id=None, spider_x=None, listen="0.0.0.0", log_file="/tmp/x.log",
+        )
+        reality = cfg["inbounds"][0]["streamSettings"]["realitySettings"]
+        self.assertEqual(len(reality["shortIds"][0]), 16)
+        self.assertTrue(reality["spiderX"].startswith("/"))
+
+    def test_setup_script_never_writes_production_config(self):
+        script = (self.root / "scripts/stealth_node_setup.sh").read_text(encoding="utf-8")
+        self.assertIn("/etc/eclipse-stealth", script)
+        self.assertIn("eclipse-stealth.service", script)
+        self.assertIn('--out "$CONFIG_FILE"', script)
+        # рабочий конфиг 3x-ui упоминается только в комментарии «не трогает»
+        self.assertNotIn('> /usr/local/etc/xray/config.json', script)
+
+    def test_runbook_and_canary_exist(self):
+        self.assertTrue((self.root / "docs/STEALTH_NODE.md").is_file())
+        self.assertTrue((self.root / "scripts/stealth_canary.ps1").is_file())
+
+
 class AdminContactEditTest(unittest.TestCase):
     """Кнопки смены контактов в карточке админки и корректный вызов safe_edit_or_send."""
 
