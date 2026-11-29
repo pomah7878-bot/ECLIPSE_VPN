@@ -34,7 +34,7 @@ def _add_column(conn: sqlite3.Connection, table: str, column_def: str) -> None:
 INITIAL_VERSION = 73
 
 # Current version of the database schema (incremented when new migrations are added)
-LATEST_VERSION = 179
+LATEST_VERSION = 180
 
 DEFAULT_BROADCAST_STYLE_PROFILE = {
     "schema_version": 1,
@@ -4330,6 +4330,80 @@ def migration_179(conn: sqlite3.Connection) -> None:
     logger.info("Migration v179 applied: дубли номеров без +7 объединены (записей: %s)", changed)
 
 
+def migration_180(conn: sqlite3.Connection) -> None:
+    """Освобождает номера, отвязанные ДО исправления в v1.613.
+
+    Раньше отвязка обнуляла только site_accounts.phone, а для аккаунтов,
+    созданных входом по номеру, оставалась личность
+    provider='phone' + provider_user_id=<номер>. Такой номер продолжали
+    считать занятым и привязка с подтверждением звонком отклонялась
+    «этот номер уже используется».
+
+    Заодно убираем из общего реестра номеров ссылки на аккаунты, у которых
+    этого номера больше нет (иначе повторная привязка молча не пишется
+    в реестр, который читает бот).
+    """
+    freed_accounts = 0
+    stale = conn.execute(
+        "SELECT id, telegram_id, email FROM site_accounts "
+        "WHERE provider = 'phone' AND phone IS NULL"
+    ).fetchall()
+    for account_id, telegram_id, email in stale:
+        new_provider, new_id = None, None
+        if telegram_id:
+            candidate = str(telegram_id)
+            busy = conn.execute(
+                "SELECT id FROM site_accounts WHERE provider = 'telegram' "
+                "AND provider_user_id = ? AND id != ?",
+                (candidate, account_id),
+            ).fetchone()
+            if not busy:
+                new_provider, new_id = "telegram", candidate
+        if not new_provider and email:
+            candidate = (email or "").strip().lower()
+            busy = conn.execute(
+                "SELECT id FROM site_accounts WHERE provider = 'email' "
+                "AND LOWER(provider_user_id) = ? AND id != ?",
+                (candidate, account_id),
+            ).fetchone()
+            if not busy:
+                new_provider, new_id = "email", candidate
+        if not new_provider:
+            new_provider, new_id = "revoked", f"revoked-{account_id}"
+        conn.execute(
+            "UPDATE site_accounts SET provider = ?, provider_user_id = ? "
+            "WHERE id = ? AND provider = 'phone' AND phone IS NULL",
+            (new_provider, new_id, account_id),
+        )
+        freed_accounts += 1
+
+    cleaned_registry = 0
+    registry = conn.execute(
+        "SELECT id, phone_normalized, telegram_id, site_account_id FROM trial_verified_phones"
+    ).fetchall()
+    for row_id, phone, telegram_id, site_account_id in registry:
+        if not site_account_id:
+            continue
+        owner = conn.execute(
+            "SELECT id FROM site_accounts WHERE id = ? AND "
+            "(phone = ? OR (provider = 'phone' AND provider_user_id = ?))",
+            (site_account_id, phone, phone),
+        ).fetchone()
+        if owner:
+            continue
+        conn.execute(
+            "UPDATE trial_verified_phones SET site_account_id = NULL WHERE id = ?", (row_id,)
+        )
+        if not telegram_id:
+            conn.execute("DELETE FROM trial_verified_phones WHERE id = ?", (row_id,))
+        cleaned_registry += 1
+
+    logger.info(
+        "Migration v180 applied: освобождено старых номеров: %s, чистых записей реестра: %s",
+        freed_accounts, cleaned_registry,
+    )
+
+
 MIGRATIONS = {
     74: migration_74,
     75: migration_75,
@@ -4436,6 +4510,7 @@ MIGRATIONS = {
     177: migration_177,
     178: migration_178,
     179: migration_179,
+    180: migration_180,
 }
 
 

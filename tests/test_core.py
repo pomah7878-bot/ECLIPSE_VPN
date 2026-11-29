@@ -2985,6 +2985,43 @@ class ContactRebindAfterUnlinkTest(unittest.TestCase):
         self.assertTrue(set_account_email(other["id"], "rebind-mail@example.com"))
 
 
+class FreeUnlinkedPhoneMigrationTest(unittest.TestCase):
+    """v180: старые отвязки не должны блокировать номер у другого аккаунта."""
+
+    @classmethod
+    def setUpClass(cls):
+        run_migrations()
+
+    def test_stale_phone_identity_and_registry_are_cleaned(self):
+        from database.connection import get_db
+        from database.migrations import migration_180
+        from database.db_accounts import (
+            get_or_create_site_account, get_or_create_site_account_by_phone,
+            get_site_account_by_id, set_account_phone, site_account_phone,
+        )
+        acc = get_or_create_site_account_by_phone("79993332222")
+        with get_db() as conn:
+            # эмуляция старой отвязки: обнулили только phone, provider='phone' остался
+            conn.execute("UPDATE site_accounts SET phone = NULL WHERE id = ?", (acc["id"],))
+            conn.execute(
+                "INSERT OR REPLACE INTO trial_verified_phones "
+                "(phone_normalized, telegram_id, site_account_id) VALUES (?, NULL, ?)",
+                ("79993332222", acc["id"]),
+            )
+            migration_180(conn)
+        updated = get_site_account_by_id(acc["id"])
+        self.assertIsNone(site_account_phone(updated))
+        self.assertNotEqual(updated["provider"], "phone")
+        other = get_or_create_site_account("google", "g-mig180", email="mig180@example.com")
+        self.assertTrue(set_account_phone(other["id"], "79993332222"))
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT id FROM trial_verified_phones WHERE phone_normalized = ?",
+                ("79993332222",),
+            ).fetchone()
+        self.assertIsNone(row)
+
+
 class CabinetPhoneTest(unittest.TestCase):
     """Карточка «Личный кабинет» в боте показывает номер, привязанный в кабинете сайта."""
 
