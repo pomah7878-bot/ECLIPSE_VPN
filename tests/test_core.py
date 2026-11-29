@@ -2918,6 +2918,73 @@ class SitePhoneSyncTest(unittest.TestCase):
         self.assertIn("не привязан", phone_unlink_blocker({"provider": "google", "email": "x@example.com"}))
 
 
+class ContactRebindAfterUnlinkTest(unittest.TestCase):
+    """Отвязанный телефон/почта должны отдаваться другому аккаунту
+    после подтверждения (звонком / кодом на новый адрес)."""
+
+    @classmethod
+    def setUpClass(cls):
+        run_migrations()
+
+    def test_phone_login_account_unbinds_and_phone_becomes_free(self):
+        from database.db_accounts import (
+            clear_account_phone, find_site_account_by_phone, get_or_create_site_account,
+            get_or_create_site_account_by_phone, get_site_account_by_id,
+            phone_unlink_blocker, set_account_phone, site_account_phone,
+        )
+        acc = get_or_create_site_account_by_phone("79998887766")
+        with get_db() as conn:
+            conn.execute("UPDATE site_accounts SET telegram_id = 777111222 WHERE id = ?", (acc["id"],))
+        # вход по номеру + Telegram: отвязка разрешена и номер фактически свободен
+        self.assertIsNone(phone_unlink_blocker(get_site_account_by_id(acc["id"])))
+        self.assertTrue(clear_account_phone(acc["id"]))
+        updated = get_site_account_by_id(acc["id"])
+        self.assertIsNone(site_account_phone(updated))
+        self.assertNotEqual(updated["provider"], "phone")
+        other = get_or_create_site_account("google", "g-rebind", email="rebind@example.com")
+        self.assertTrue(set_account_phone(other["id"], "79998887766"))
+        self.assertIsNone(find_site_account_by_phone("79998887766", exclude_id=other["id"]))
+
+    def test_bot_deny_clears_site_account_too(self):
+        from database.db_accounts import (
+            get_or_create_site_account, get_or_create_site_account_by_phone,
+            get_site_account_by_id, set_account_phone, site_account_phone,
+        )
+        from bot.services.trial_phone_registry import (
+            get_phone_for_telegram_id, register_site_account_phone,
+            unbind_phone_from_verified_owner,
+        )
+        acc = get_or_create_site_account_by_phone("79995554433")
+        self.assertTrue(register_site_account_phone("79995554433", acc["id"], 777333444))
+        self.assertTrue(unbind_phone_from_verified_owner("79995554433", 777333444))
+        self.assertIsNone(get_phone_for_telegram_id(777333444))
+        self.assertIsNone(site_account_phone(get_site_account_by_id(acc["id"])))
+        other = get_or_create_site_account("google", "g-rebind-2", email="rebind2@example.com")
+        self.assertTrue(set_account_phone(other["id"], "79995554433"))
+
+    def test_stranger_cannot_unbind_someones_phone(self):
+        from database.db_accounts import (
+            get_or_create_site_account_by_phone, get_site_account_by_id, site_account_phone,
+        )
+        from bot.services.trial_phone_registry import register_site_account_phone, unbind_phone_from_verified_owner
+        acc = get_or_create_site_account_by_phone("79994443322")
+        self.assertTrue(register_site_account_phone("79994443322", acc["id"], 777555666))
+        self.assertFalse(unbind_phone_from_verified_owner("79994443322", 999999999))
+        self.assertEqual(site_account_phone(get_site_account_by_id(acc["id"])), "79994443322")
+
+    def test_unbound_email_can_be_bound_to_other_account(self):
+        from database.requests import (
+            clear_account_email, email_taken, get_or_create_site_account, set_account_email,
+        )
+        acc = get_or_create_site_account("email", "rebind-mail@example.com", email="rebind-mail@example.com")
+        with get_db() as conn:
+            conn.execute("UPDATE site_accounts SET telegram_id = 777777888 WHERE id = ?", (acc["id"],))
+        self.assertTrue(clear_account_email(acc["id"]))
+        self.assertFalse(email_taken("rebind-mail@example.com"))
+        other = get_or_create_site_account("google", "g-rebind-mail", email="other@example.com")
+        self.assertTrue(set_account_email(other["id"], "rebind-mail@example.com"))
+
+
 class CabinetPhoneTest(unittest.TestCase):
     """Карточка «Личный кабинет» в боте показывает номер, привязанный в кабинете сайта."""
 

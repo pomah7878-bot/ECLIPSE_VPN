@@ -330,28 +330,76 @@ def set_account_phone(account_id: int, phone_normalized: str) -> bool:
 def phone_unlink_blocker(account: Dict[str, Any]) -> Optional[str]:
     """Почему номер нельзя отвязать от кабинета (None — можно).
 
-    Отвязка не должна оставить человека без входа: номер может быть
-    единственным способом (provider='phone') или последним
-    подтверждённым контактом.
+    Отвязка не должна оставить человека без входа. Но если почта, Telegram
+    или OAuth уже привязаны, номер можно отдать другому аккаунту — в том
+    числе и когда аккаунт изначально входил по номеру (provider='phone').
+    Прежняя проверка блокировала таких клиентов навсегда, даже после того
+    как они добавили Telegram, и номер оставался «чужим» при повторной
+    привязке с подтверждением звонком.
     """
     if not site_account_phone(account):
         return "К аккаунту не привязан номер телефона."
-    if account.get("provider") == "phone":
-        return "Вы входите по этому номеру. Сначала добавьте почту или Telegram — иначе потеряете доступ."
     # provider='telegram' без telegram_id — «мостовой» аккаунт, вход кодом из бота
     # ему недоступен, поэтому сам provider способом входа не считается.
-    if account.get("telegram_id") or account.get("email") or account.get("provider") in ("google", "yandex", "vk"):
+    if (account.get("telegram_id") or (account.get("email") or "").strip()
+            or account.get("provider") in ("google", "yandex", "vk")):
         return None
+    if account.get("provider") == "phone":
+        return "Вы входите по этому номеру. Сначала добавьте почту или Telegram — иначе потеряете доступ."
     return "Это единственный способ входа в аккаунт. Сначала добавьте почту или Telegram."
 
 
 def clear_account_phone(account_id: int) -> bool:
-    """Отвязывает номер от аккаунта кабинета (site_accounts.phone).
+    """Полностью отвязывает номер от аккаунта кабинета.
+
+    Мало обнулить site_accounts.phone: для аккаунта, вошедшего по номеру,
+    номер хранится ещё и в provider/provider_user_id. Если его не снять,
+    set_account_phone и find_site_account_by_phone продолжают считать
+    номер занятым, и подтверждённая звонком повторная привязка к другому
+    аккаунту отвечает «номер уже привязан к другому аккаунту».
 
     Общий реестр номеров (trial_verified_phones) чистит вызывающий код —
-    см. bot.services.trial_phone_registry.unregister_site_account_phone.
+    см. bot.services.trial_phone_registry.unregister_site_account_phone
+    и unbind_phone_from_verified_owner.
     """
     with get_db() as conn:
+        row = conn.execute(
+            "SELECT provider, provider_user_id, telegram_id, email FROM site_accounts WHERE id = ?",
+            (account_id,),
+        ).fetchone()
+        if not row:
+            return False
+        if row["provider"] == "phone":
+            # Номер был основным входом — переводим аккаунт на оставшийся
+            # способ входа. UNIQUE(provider, provider_user_id) требует
+            # непустого уникального значения, поэтому при отсутствии
+            # другого входа ставим revoked-<id>, как в clear_account_email.
+            new_provider, new_id = None, None
+            if row["telegram_id"]:
+                candidate = str(row["telegram_id"])
+                busy = conn.execute(
+                    "SELECT id FROM site_accounts WHERE provider = 'telegram' "
+                    "AND provider_user_id = ? AND id != ?",
+                    (candidate, account_id),
+                ).fetchone()
+                if not busy:
+                    new_provider, new_id = "telegram", candidate
+            if not new_provider and (row["email"] or "").strip():
+                candidate = row["email"].strip().lower()
+                busy = conn.execute(
+                    "SELECT id FROM site_accounts WHERE provider = 'email' "
+                    "AND LOWER(provider_user_id) = ? AND id != ?",
+                    (candidate, account_id),
+                ).fetchone()
+                if not busy:
+                    new_provider, new_id = "email", candidate
+            if not new_provider:
+                new_provider, new_id = "revoked", f"revoked-{account_id}"
+            conn.execute(
+                "UPDATE site_accounts SET phone = NULL, provider = ?, provider_user_id = ? WHERE id = ?",
+                (new_provider, new_id, account_id),
+            )
+            return True
         cursor = conn.execute(
             "UPDATE site_accounts SET phone = NULL WHERE id = ?",
             (account_id,),

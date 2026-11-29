@@ -220,9 +220,9 @@ async def handle_phone_login_deny(callback: CallbackQuery):
     """Отвязывает номер телефона от аккаунта по кнопке «Это не я» —
     закрывает доступ по номеру для того, кто им сейчас пользуется."""
     phone_normalized = callback.data.split(':', 1)[1]
-    from bot.services.trial_phone_registry import unlink_phone_from_telegram
+    from bot.services.trial_phone_registry import unbind_phone_from_verified_owner
 
-    ok = unlink_phone_from_telegram(phone_normalized, callback.from_user.id)
+    ok = unbind_phone_from_verified_owner(phone_normalized, callback.from_user.id)
     if ok:
         home_kb = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text='🈴 На главную', callback_data='start')],
@@ -230,8 +230,8 @@ async def handle_phone_login_deny(callback: CallbackQuery):
         await callback.message.edit_text(
             '✅ <b>Номер отвязан от аккаунта</b>\n\n'
             '• Вход по номеру на сайте и в приложении больше не работает.\n'
-            '• Если номер всё ещё ваш — привяжите его заново в профиле приложения '
-            'или в кабинете на сайте.\n'
+            '• Номер больше не занят: его можно привязать заново к другому аккаунту '
+            'с подтверждением звонком — в профиле приложения или в кабинете на сайте.\n'
             '• Если в аккаунт уже вошли посторонние — напишите в поддержку из меню бота.',
             reply_markup=home_kb, parse_mode='HTML',
         )

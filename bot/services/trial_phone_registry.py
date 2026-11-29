@@ -253,6 +253,46 @@ def unlink_phone_from_telegram(raw_phone: str, telegram_id: int) -> bool:
         return cursor.rowcount > 0
 
 
+def unbind_phone_from_verified_owner(raw_phone: str, telegram_id: int) -> bool:
+    """Полная отвязка номера по кнопке «Это не я».
+
+    Старая реализация снимала только telegram_id в реестре, а номер
+    оставался в site_accounts (phone и/или provider='phone'). Из-за этого
+    повторная привязка с подтверждением звонком к другому аккаунту
+    отклонялась как «номер уже привязан к другому аккаунту».
+
+    Здесь снимаются обе связи: реестровая и сайт-аккаунта. Как и в
+    unlink_phone_from_telegram, отвязать может только владелец Telegram,
+    к которому привязан номер.
+    """
+    phone = normalize_phone(raw_phone)
+    if not phone or not telegram_id:
+        return False
+    from database.connection import get_db
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, telegram_id, site_account_id FROM trial_verified_phones "
+            "WHERE phone_normalized = ?",
+            (phone,),
+        ).fetchone()
+        if not row or row["telegram_id"] is None:
+            return False
+        if int(row["telegram_id"]) != int(telegram_id):
+            return False
+        site_account_id = row["site_account_id"]
+        conn.execute("DELETE FROM trial_verified_phones WHERE id = ?", (row["id"],))
+        conn.commit()
+    if site_account_id:
+        from database.db_accounts import clear_account_phone, get_site_account_by_id
+        account = get_site_account_by_id(site_account_id)
+        # Не трогаем аккаунт, привязанный к другому Telegram: номер мог
+        # перейти к новому владельцу SIM, а аккаунт — остаться старому.
+        if account and (not account.get("telegram_id")
+                        or int(account["telegram_id"]) == int(telegram_id)):
+            clear_account_phone(site_account_id)
+    return True
+
+
 def get_telegram_id_for_verified_phone(raw_phone: str) -> Optional[int]:
     """Если этот номер телефона уже был подтверждён РАНЕЕ через бота
     (клиент делился контактом при получении пробного периода) — вход по
