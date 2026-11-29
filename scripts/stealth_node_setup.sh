@@ -69,8 +69,9 @@ else
 fi
 
 echo "▶ Генерирую ключ x25519..."
-PRIVATE_KEY="$("$XRAY_BIN" x25519 | awk -F': ' '/Private key/{print $2}')"
-PUBLIC_KEY="$("$XRAY_BIN" x25519 -i "$PRIVATE_KEY" | awk -F': ' '/Public key/{print $2}')"
+# Xray 26.x печатает "PrivateKey:" и "Password (PublicKey):" — учитываем оба написания.
+PRIVATE_KEY="$("$XRAY_BIN" x25519 | awk -F': ' '/PrivateKey|Private key/{print $2}')"
+PUBLIC_KEY="$("$XRAY_BIN" x25519 -i "$PRIVATE_KEY" | awk -F': ' '/PublicKey|Public key/{print $2}')"
 [ -n "$PRIVATE_KEY" ] && [ -n "$PUBLIC_KEY" ] || die "не удалось получить ключи x25519"
 
 mkdir -p "$CONFIG_DIR" "$LOG_DIR"

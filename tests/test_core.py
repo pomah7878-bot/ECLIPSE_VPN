@@ -3118,6 +3118,11 @@ class StealthNodeTest(unittest.TestCase):
         self.assertEqual((srv["address"], srv["port"], srv["method"], srv["password"]),
                          ("ro.example.com", 8388, "aes-256-gcm", "secret"))
 
+    def test_setup_script_parses_real_xray_x25519_output(self):
+        script = (self.root / "scripts/stealth_node_setup.sh").read_text(encoding="utf-8")
+        self.assertIn("/PrivateKey|Private key/", script)
+        self.assertIn("/PublicKey|Public key/", script)
+
     def test_setup_script_does_not_stop_default_xray(self):
         script = (self.root / "scripts/stealth_node_setup.sh").read_text(encoding="utf-8")
         self.assertIn("DISABLE_DEFAULT_XRAY", script)
