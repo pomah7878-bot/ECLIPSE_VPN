@@ -80,7 +80,9 @@ def build_outbound(link: str, inbound_tag: str = "stealth-reality") -> dict:
             }
         else:
             stream["security"] = "none"
-        user: dict = {"id": uuid, "email": "ro-exit"}
+        # Xray 26.x требует encryption:none у каждого VLESS-пользователя,
+        # иначе outbound не собирается ("please add/set encryption:none").
+        user: dict = {"id": uuid, "email": "ro-exit", "encryption": "none"}
         if param("flow", ""):
             user["flow"] = param("flow")
         return {

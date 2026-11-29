@@ -1,5 +1,6 @@
 # История версий ECLIPSE Unlimited VPN
 
+- **1.622** — stealth-узел: добавлен `encryption:none` в VLESS-outbound каскада — без него Xray 26.x отказывался собирать конфиг
 - **1.621** — установка stealth-узла: корректный разбор вывода `xray x25519` (Xray 26.x печатает `PrivateKey:` / `Password (PublicKey):`)
 - **1.620** — каскад RU → RO для stealth-узла: конфигуратор принимает VLESS/SS-ссылку RO-ноды и строит outbound `ro-exit` с routing-правилом; скрипт установки больше НЕ останавливает штатный `xray.service` (только по явному `DISABLE_DEFAULT_XRAY=1`)
 - **1.619** — добавлен изолированный stealth-узел (скрипты генерации конфига, отдельный systemd-юнит, canary-проверка и runbook): новый VPS/IP и новый порт, без изменений в рабочих инбаундах, ссылках, подписках и APK

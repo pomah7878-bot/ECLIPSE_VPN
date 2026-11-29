@@ -3101,9 +3101,9 @@ class StealthNodeTest(unittest.TestCase):
         self.assertEqual(exit_out["tag"], "ro-exit")
         self.assertEqual(exit_out["settings"]["vnext"][0]["address"], "ro.example.com")
         self.assertEqual(exit_out["settings"]["vnext"][0]["port"], 443)
-        self.assertEqual(
-            exit_out["settings"]["vnext"][0]["users"][0]["flow"], "xtls-rprx-vision"
-        )
+        vless_user = exit_out["settings"]["vnext"][0]["users"][0]
+        self.assertEqual(vless_user["flow"], "xtls-rprx-vision")
+        self.assertEqual(vless_user["encryption"], "none")
         self.assertEqual(exit_out["streamSettings"]["realitySettings"]["serverName"], "ro-site.com")
         self.assertEqual(cfg["routing"]["rules"][0]["outboundTag"], "ro-exit")
         self.assertEqual(cfg["outbounds"][1]["tag"], "direct")
