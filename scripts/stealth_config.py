@@ -12,14 +12,107 @@ Hysteria2 / MASQUE намеренно НЕ включаются автомати
 как простой канал пройдёт canary (см. docs/STEALTH_NODE.md).
 """
 import argparse
+import base64
 import json
 import secrets
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+
+
+def _decode_b64(raw: str) -> str:
+    """Декодирование userinfo в ss:// (добавляем падding при необходимости)."""
+    raw = unquote(raw)
+    try:
+        return base64.b64decode(raw + "=" * (-len(raw) % 4)).decode("utf-8")
+    except Exception as exc:
+        raise ValueError(f"не удалось декодировать ss:// userinfo: {exc}") from exc
+
+
+def build_outbound(link: str, inbound_tag: str = "stealth-reality") -> dict:
+    """Строит outbound по VLESS/SS-ссылке RO-ноды (каскад RU → RO).
+
+    Ссылка НЕ логгируется и никуда не отправляется — только разбирается
+    локально и превращается в Xray-outbound.
+    """
+    link = (link or "").strip()
+    if not link:
+        raise ValueError("пустая outbound-ссылка")
+    parts = urlsplit(link)
+    if parts.scheme == "vless":
+        uuid = unquote(parts.username)
+        host = parts.hostname
+        port = parts.port
+        if not uuid or not host or not port:
+            raise ValueError("VLESS-ссылка должна содержать uuid@host:port")
+        q = parse_qs(parts.query, keep_blank_values=True)
+        param = lambda key, default="": (q.get(key) or [default])[0]
+        network = param("type", "raw") or "raw"
+        security = param("security", "none") or "none"
+        stream: dict = {"network": network}
+        if network == "raw":
+            stream["rawSettings"] = {}
+        elif network == "ws":
+            stream["wsSettings"] = {
+                "path": param("path", "/") or "/",
+                "headers": {"Host": param("host", "")},
+            }
+        elif network == "xhttp":
+            stream["xhttpSettings"] = {
+                "path": param("path", "/") or "/",
+                "host": param("host", ""),
+            }
+        elif network == "grpc":
+            stream["grpcSettings"] = {"serviceName": param("serviceName", "")}
+        if security == "reality":
+            stream["security"] = "reality"
+            stream["realitySettings"] = {
+                "serverName": param("sni", host),
+                "publicKey": param("pbk", ""),
+                "fingerprint": param("fp", "chrome") or "chrome",
+                "shortId": param("sid", ""),
+                "spiderX": param("spiderX", "/") or "/",
+            }
+        elif security == "tls":
+            stream["security"] = "tls"
+            stream["tlsSettings"] = {
+                "serverName": param("sni", host),
+                "alpn": (q.get("alpn") or ["h3"]),
+            }
+        else:
+            stream["security"] = "none"
+        user: dict = {"id": uuid, "email": "ro-exit"}
+        if param("flow", ""):
+            user["flow"] = param("flow")
+        return {
+            "tag": "ro-exit",
+            "protocol": "vless",
+            "settings": {"vnext": [{"address": host, "port": port, "users": [user]}]},
+            "streamSettings": stream,
+        }
+    if parts.scheme == "ss":
+        decoded = _decode_b64(parts.netloc.split("@")[0])
+        host = parts.hostname
+        port = parts.port
+        if not host or not port or ":" not in decoded:
+            raise ValueError("SS-ссылка должна содержать method:password@host:port")
+        method, password = decoded.split(":", 1)
+        return {
+            "tag": "ro-exit",
+            "protocol": "shadowsocks",
+            "settings": {
+                "servers": [{
+                    "address": host, "port": port,
+                    "method": method, "password": password,
+                }]
+            },
+            "streamSettings": {"network": "raw", "rawSettings": {}, "security": "none"},
+        }
+    raise ValueError("поддерживаются только vless:// и ss:// ссылки RO-ноды")
 
 
 def build_config(*, target: str, port: int, private_key: str, uuids: list[str],
                  short_id: str | None, spider_x: str | None,
-                 listen: str, log_file: str) -> dict:
+                 listen: str, log_file: str, outbound_link: str | None = None) -> dict:
     """Собирает минимальный валидный Xray-конфиг для нового узла."""
     if not target or ":" not in target:
         raise ValueError("--target должен быть в формате host:port, например example.com:443")
@@ -39,7 +132,7 @@ def build_config(*, target: str, port: int, private_key: str, uuids: list[str],
         for idx, uid in enumerate(uuids)
     ]
 
-    return {
+    cfg = {
         "log": {
             "loglevel": "warning",
             "access": "/dev/null",
@@ -72,10 +165,20 @@ def build_config(*, target: str, port: int, private_key: str, uuids: list[str],
                 "destOverride": ["http", "tls"],
             },
         }],
-        # Outbound freedom не нужен: этот инбаунд работает как proxy,
-        # а не как роутер. Отсутствие "api" исключает конфликт портов
-        # с основным Xray/3x-ui.
+        # Отсутствие "api" исключает конфликт портов с основным Xray/3x-ui.
     }
+    if outbound_link:
+        cfg["outbounds"] = [
+            build_outbound(outbound_link, "stealth-reality"),
+            {"tag": "direct", "protocol": "freedom", "settings": {}},
+        ]
+        cfg["routing"] = {
+            "rules": [{
+                "inboundTag": ["stealth-reality"],
+                "outboundTag": "ro-exit",
+            }]
+        }
+    return cfg
 
 
 def main() -> None:
@@ -88,6 +191,10 @@ def main() -> None:
     parser.add_argument("--short-id", default=None)
     parser.add_argument("--spider-x", default=None)
     parser.add_argument("--log-file", default="/var/log/eclipse-stealth/xray.log")
+    parser.add_argument(
+        "--outbound-link", default=None,
+        help="VLESS/SS-ссылка RO-ноды для каскада RU → RO (парсится локально, не логгируется)",
+    )
     parser.add_argument("--out", required=True, help="путь к НОВОМУ конфигу (не к рабочему!)")
     args = parser.parse_args()
 
@@ -100,6 +207,7 @@ def main() -> None:
         spider_x=args.spider_x,
         listen=args.listen,
         log_file=args.log_file,
+        outbound_link=args.outbound_link,
     )
 
     out = Path(args.out)
@@ -114,6 +222,8 @@ def main() -> None:
     print("   target:   ", args.target)
     print("   shortId:  ", reality["shortIds"][0])
     print("   spiderX:  ", reality["spiderX"])
+    if args.outbound_link:
+        print("   каскад:   RU → RO (outbound ro-exit по переданной ссылке)")
     print("   ВАЖНО: это НЕ рабочий конфиг 3x-ui. Старые ключи и подписки не изменены.")
 
 

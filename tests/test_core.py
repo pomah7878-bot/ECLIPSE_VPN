@@ -3085,6 +3085,46 @@ class StealthNodeTest(unittest.TestCase):
         self.assertEqual(len(reality["shortIds"][0]), 16)
         self.assertTrue(reality["spiderX"].startswith("/"))
 
+    def test_vless_outbound_chain_is_built(self):
+        cfg = self.mod.build_config(
+            target="example.com:443", port=2096, private_key="PRIVATE",
+            uuids=["11111111-1111-4111-8111-111111111111"],
+            short_id="a1b2c3d4e5f60718", spider_x="/stealth-1",
+            listen="0.0.0.0", log_file="/tmp/x.log",
+            outbound_link=(
+                "vless://22222222-2222-4222-8222-222222222222@ro.example.com:443"
+                "?security=reality&sni=ro-site.com&pbk=PUBKEY&fp=chrome"
+                "&flow=xtls-rprx-vision&type=raw#RO"
+            ),
+        )
+        exit_out = cfg["outbounds"][0]
+        self.assertEqual(exit_out["tag"], "ro-exit")
+        self.assertEqual(exit_out["settings"]["vnext"][0]["address"], "ro.example.com")
+        self.assertEqual(exit_out["settings"]["vnext"][0]["port"], 443)
+        self.assertEqual(
+            exit_out["settings"]["vnext"][0]["users"][0]["flow"], "xtls-rprx-vision"
+        )
+        self.assertEqual(exit_out["streamSettings"]["realitySettings"]["serverName"], "ro-site.com")
+        self.assertEqual(cfg["routing"]["rules"][0]["outboundTag"], "ro-exit")
+        self.assertEqual(cfg["outbounds"][1]["tag"], "direct")
+
+    def test_ss_outbound_chain_is_built(self):
+        import base64
+        userinfo = base64.b64encode(b"aes-256-gcm:secret").decode()
+        link = f"ss://{userinfo}@ro.example.com:8388#RO"
+        out = self.mod.build_outbound(link)
+        self.assertEqual(out["protocol"], "shadowsocks")
+        srv = out["settings"]["servers"][0]
+        self.assertEqual((srv["address"], srv["port"], srv["method"], srv["password"]),
+                         ("ro.example.com", 8388, "aes-256-gcm", "secret"))
+
+    def test_setup_script_does_not_stop_default_xray(self):
+        script = (self.root / "scripts/stealth_node_setup.sh").read_text(encoding="utf-8")
+        self.assertIn("DISABLE_DEFAULT_XRAY", script)
+        self.assertGreaterEqual(script.count("systemctl disable --now xray.service"), 1)
+        # строка остановки ДОЛЖНА быть только под явным флагом, без else-ветки
+        self.assertIn('if [ "${DISABLE_DEFAULT_XRAY:-0}" = "1" ]', script)
+
     def test_setup_script_never_writes_production_config(self):
         script = (self.root / "scripts/stealth_node_setup.sh").read_text(encoding="utf-8")
         self.assertIn("/etc/eclipse-stealth", script)

@@ -11,6 +11,7 @@
 #   export TARGET="example.com:443"      # цель REALITY из того же ASN, что и VPS
 #   export CLIENT_UUID="uuid-клиента[,второй-uuid]"
 #   export PORT=2096                     # НОВЫЙ порт, не порт основного Xray
+#   export OUTBOUND_LINK="vless://... или ss://..."   # RO-нода для каскада RU → RO
 #   [опционально] export SHORT_ID=... SPIDER_X=/... NO_INSTALL=1
 #
 # Запуск:  bash scripts/stealth_node_setup.sh
@@ -22,6 +23,7 @@ CLIENT_UUID="${CLIENT_UUID:-}"
 PORT="${PORT:-2096}"
 SHORT_ID="${SHORT_ID:-}"
 SPIDER_X="${SPIDER_X:-}"
+OUTBOUND_LINK="${OUTBOUND_LINK:-}"   # НЕ выводим в лог и не сохраняем в отчёт
 CONFIG_DIR="${CONFIG_DIR:-/etc/eclipse-stealth}"
 LOG_DIR="${LOG_DIR:-/var/log/eclipse-stealth}"
 XRAY_BIN="${XRAY_BIN:-/usr/local/bin/xray}"
@@ -48,9 +50,15 @@ fi
 # На свежем VPS по умолчанию стартует штатный xray.service с дефолтным
 # конфигом. Останавливаем и отключаем ТОЛЬКО его, чтобы не было конфликта
 # портов. На вашем рабочем сервере этот скрипт не запускается.
-if systemctl list-unit-files xray.service >/dev/null 2>&1; then
-  echo "▶ Отключаю штатный xray.service (только на этом новом VPS)..."
+# ВАЖНО: штатный xray.service НЕ трогаем вообще. На вашем сервере он
+# обслуживает существующих клиентов. Новый узел живёт в отдельном юните
+# eclipse-stealth.service на другом порту. Проверяем только конфликт порта.
+if [ "${DISABLE_DEFAULT_XRAY:-0}" = "1" ]; then
+  echo "⚠ DISABLE_DEFAULT_XRAY=1 — по явной команде останавливаю xray.service"
   systemctl disable --now xray.service >/dev/null 2>&1 || true
+elif systemctl is-active --quiet xray.service 2>/dev/null; then
+  echo "  Штатный xray.service оставлен включённым (клиенты не затронуты)."
+  echo "  Убедитесь, что порт $PORT не занят: ss -ltnp | grep ':$PORT'"
 fi
 
 echo "▶ Проверяю цель REALITY (рекомендуется цель из того же ASN)..."
@@ -73,6 +81,8 @@ GEN_ARGS=(--target "$TARGET" --port "$PORT" --private-key "$PRIVATE_KEY" --out "
 for u in "${UUIDS[@]}"; do GEN_ARGS+=(--uuid "$u"); done
 [ -n "$SHORT_ID" ] && GEN_ARGS+=(--short-id "$SHORT_ID")
 [ -n "$SPIDER_X" ] && GEN_ARGS+=(--spider-x "$SPIDER_X")
+# Ссылка НЕ попадает в логи и в вывод — только в сгенерированный конфиг.
+[ -n "$OUTBOUND_LINK" ] && GEN_ARGS+=(--outbound-link "$OUTBOUND_LINK")
 
 python3 "$REPO_DIR/scripts/stealth_config.py" "${GEN_ARGS[@]}"
 "$XRAY_BIN" -test -config "$CONFIG_FILE" || die "сгенерированный конфиг не прошёл проверку xray -test"
@@ -115,6 +125,12 @@ echo "Public key:  $PUBLIC_KEY"
 echo "shortId:     $(python3 -c "import json;print(json.load(open('$CONFIG_FILE'))['inbounds'][0]['streamSettings']['realitySettings']['shortIds'][0])")"
 echo "spiderX:     $(python3 -c "import json;print(json.load(open('$CONFIG_FILE'))['inbounds'][0]['streamSettings']['realitySettings']['spiderX'])")"
 echo "UUID:        ${UUIDS[*]}"
+if [ -n "$OUTBOUND_LINK" ]; then
+  echo "Каскад:      RU (вход) → RO (outbound ro-exit)"
+else
+  echo "Каскад:      НЕТ — прямой выход. Задайте OUTBOUND_LINK для RU → RO."
+fi
+echo "Юнит:        $UNIT (штатный xray.service НЕ трогался)"
 echo
 echo "Ссылка для НОВОГО (opt-in) клиента:"
 echo "vless://${UUIDS[0]}@<IP_ЭТОГО_VPS>:${PORT}?security=reality&type=raw&flow=xtls-rprx-vision&fp=chrome&pbk=${PUBLIC_KEY}&sni=${TARGET%%:*}#ECLIPSE-stealth"
