@@ -155,6 +155,8 @@ class AdminStates(StatesGroup):
     users_list = State()             # List of users with pagination
     user_view = State()              # View a specific user
     waiting_user_id = State()        # Waiting for telegram_id input
+    admin_edit_contact_phone = State()  # Админ меняет телефон клиента без подтверждения
+    admin_edit_contact_email = State()  # Админ меняет почту клиента без подтверждения
     
     # ========== VPN Key Management ==========
     key_view = State()               # View a specific key

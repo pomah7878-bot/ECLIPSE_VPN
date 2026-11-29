@@ -4584,10 +4584,9 @@ async def handle_public_account_email_change_start(request: web.Request) -> web.
     if current == email:
         return web.json_response({"ok": False, "message": "Это уже ваша почта."}, status=409)
     from database.requests import email_taken
-    if email_taken(email, exclude_id=account_id):
-        return web.json_response(
-            {"ok": False, "email_taken": True, "message": "Эта почта уже привязана к другому аккаунту."}, status=409
-        )
+    # Занятый адрес НЕ блокирует запрос кода: код из письма подтверждает
+    # владение ящиком, и после него адрес можно перевести на этот аккаунт.
+    taken_by_other = email_taken(email, exclude_id=account_id)
 
     _ip = _get_client_ip(request)
     if (not _rl_allowed(f"emailchg-ip:{_ip}", 10, 3600)
@@ -4609,7 +4608,10 @@ async def handle_public_account_email_change_start(request: web.Request) -> web.
         return web.json_response(
             {"ok": False, "message": "Не удалось отправить письмо. Попробуйте позже."}, status=502
         )
-    return web.json_response({"ok": True, "email": email, "expires_in": 600})
+    return web.json_response({
+        "ok": True, "email": email, "expires_in": 600,
+        "email_taken": taken_by_other,
+    })
 
 
 async def handle_public_account_email_change_verify(request: web.Request) -> web.Response:
@@ -4628,6 +4630,7 @@ async def handle_public_account_email_change_verify(request: web.Request) -> web
     from bot.services.email_sender import normalize_email, is_email_configured
     from database.requests import (
         consume_email_login_code, set_account_email, email_taken,
+        find_email_owner_accounts, transfer_account_email,
     )
 
     if not is_email_configured():
@@ -4646,16 +4649,25 @@ async def handle_public_account_email_change_verify(request: web.Request) -> web
         _rl_record(f"email-fail:{_ip}")
         return web.json_response({"ok": False, "message": "Код неверный или истёк."}, status=400)
 
+    transferred = False
     if email_taken(email, exclude_id=account_id):
-        return web.json_response(
-            {"ok": False, "email_taken": True, "message": "Эта почта уже привязана к другому аккаунту."}, status=409
-        )
-    if not set_account_email(account_id, email):
+        # Код из письма подтвердил владение ящиком — переносим адрес с того
+        # аккаунта, на котором он висел, вместо тупиковой ошибки.
+        owners = find_email_owner_accounts(email, exclude_id=account_id)
+        if not owners or not transfer_account_email(owners[0]["id"], account_id, email):
+            return web.json_response(
+                {"ok": False, "email_taken": True, "message": "Не удалось перенести почту. Попробуйте ещё раз."},
+                status=409,
+            )
+        transferred = True
+    elif not set_account_email(account_id, email):
         return web.json_response(
             {"ok": False, "message": "Не удалось сменить почту. Попробуйте ещё раз."}, status=500
         )
-    logger.info(f"Кабинет: аккаунт {account_id} сменил почту")
-    return web.json_response({"ok": True, "email": email})
+    logger.info(
+        f"Кабинет: аккаунт {account_id} {'перенёс почту с другого аккаунта' if transferred else 'сменил почту'}: {email}"
+    )
+    return web.json_response({"ok": True, "email": email, "transferred": transferred})
 
 
 async def handle_public_account_oauth_exchange(request: web.Request) -> web.Response:

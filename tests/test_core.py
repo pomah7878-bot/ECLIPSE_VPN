@@ -2984,6 +2984,26 @@ class ContactRebindAfterUnlinkTest(unittest.TestCase):
         other = get_or_create_site_account("google", "g-rebind-mail", email="other@example.com")
         self.assertTrue(set_account_email(other["id"], "rebind-mail@example.com"))
 
+    def test_confirmed_email_can_be_transferred_to_other_account(self):
+        from database.requests import (
+            find_email_owner_accounts, get_or_create_site_account, get_site_account_by_id,
+            transfer_account_email,
+        )
+        old = get_or_create_site_account("email", "transfer-old@example.com", email="transfer-old@example.com")
+        with get_db() as conn:
+            conn.execute("UPDATE site_accounts SET telegram_id = 777999001 WHERE id = ?", (old["id"],))
+        new = get_or_create_site_account("google", "g-transfer", email="g transfer@example.com")
+        owners = find_email_owner_accounts("transfer-old@example.com", exclude_id=new["id"])
+        self.assertEqual([o["id"] for o in owners], [old["id"]])
+        self.assertTrue(transfer_account_email(old["id"], new["id"], "transfer-old@example.com"))
+        updated_old = get_site_account_by_id(old["id"])
+        updated_new = get_site_account_by_id(new["id"])
+        self.assertIsNone(updated_old["email"])
+        self.assertEqual(updated_old["provider"], "telegram")  # вход не потерян
+        self.assertEqual(updated_old["provider_user_id"], "777999001")
+        self.assertEqual(updated_new["email"], "transfer-old@example.com")
+        self.assertEqual(find_email_owner_accounts("transfer-old@example.com", exclude_id=new["id"]), [])
+
 
 class FreeUnlinkedPhoneMigrationTest(unittest.TestCase):
     """v180: старые отвязки не должны блокировать номер у другого аккаунта."""

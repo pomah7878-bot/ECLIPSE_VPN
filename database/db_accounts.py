@@ -38,7 +38,9 @@ __all__ = [
     'create_email_login_code',
     'consume_email_login_code',
     'email_taken',
+    'find_email_owner_accounts',
     'set_account_email',
+    'transfer_account_email',
     'find_site_account_by_contact',
     'find_site_accounts_by_email',
     'resolve_email_login_account',
@@ -736,6 +738,21 @@ def clear_account_email(account_id: int) -> bool:
     return True
 
 
+def find_email_owner_accounts(email: str, exclude_id: int = 0) -> List[Dict[str, Any]]:
+    """Все аккаунты, для которых этот адрес является почтой или входом."""
+    email = (email or "").strip().lower()
+    if not email:
+        return []
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM site_accounts WHERE id != ? AND "
+            "(LOWER(email) = ? OR (provider = 'email' AND LOWER(provider_user_id) = ?)) "
+            "ORDER BY id",
+            (exclude_id, email, email),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
 def email_taken(email: str, exclude_id: int = 0) -> bool:
     """Занят ли адрес другим аккаунтом: привязанный email или вход по почте."""
     email = (email or "").strip().lower()
@@ -778,6 +795,60 @@ def set_account_email(account_id: int, email: str) -> bool:
             )
         else:
             conn.execute("UPDATE site_accounts SET email = ? WHERE id = ?", (email, account_id))
+        return True
+
+
+def transfer_account_email(from_account_id: int, to_account_id: int, email: str) -> bool:
+    """Переносит адрес, владение которым уже подтверждено кодом, на другой аккаунт.
+
+    Раньше занятая почта была тупиком: «эта почта уже привязана к другому
+    аккаунту». Теперь, когда человек ввёл код из письма на этот адрес,
+    адрес переезжает к нему — так же, как это работает с номером телефона.
+    У старого аккаунта сохраняется вход, если он был не по почте (Telegram/OAuth).
+    """
+    email = (email or "").strip().lower()
+    if not email or from_account_id == to_account_id:
+        return False
+    with get_db() as conn:
+        src = conn.execute(
+            "SELECT provider, provider_user_id, telegram_id FROM site_accounts WHERE id = ?",
+            (from_account_id,),
+        ).fetchone()
+        dst = conn.execute(
+            "SELECT provider FROM site_accounts WHERE id = ?", (to_account_id,)
+        ).fetchone()
+        if not src or not dst:
+            return False
+        if src["provider"] == "email":
+            new_provider, new_id = None, None
+            if src["telegram_id"]:
+                candidate = str(src["telegram_id"])
+                busy = conn.execute(
+                    "SELECT id FROM site_accounts WHERE provider = 'telegram' "
+                    "AND provider_user_id = ? AND id != ?",
+                    (candidate, from_account_id),
+                ).fetchone()
+                if not busy:
+                    new_provider, new_id = "telegram", candidate
+            if not new_provider:
+                new_provider, new_id = "revoked", f"revoked-{from_account_id}"
+            conn.execute(
+                "UPDATE site_accounts SET email = NULL, provider = ?, provider_user_id = ? WHERE id = ?",
+                (new_provider, new_id, from_account_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE site_accounts SET email = NULL WHERE id = ?", (from_account_id,)
+            )
+        if dst["provider"] == "email":
+            conn.execute(
+                "UPDATE site_accounts SET email = ?, provider_user_id = ? WHERE id = ?",
+                (email, email, to_account_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE site_accounts SET email = ? WHERE id = ?", (email, to_account_id)
+            )
         return True
 
 

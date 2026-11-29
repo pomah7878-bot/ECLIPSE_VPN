@@ -265,6 +265,197 @@ def _format_user_card(user: dict) -> tuple[str, any]:
     keyboard = user_view_kb(telegram_id, vpn_keys, is_banned, balance_cents, referral_coefficient)
     return (text, keyboard)
 
+
+def _site_account_for_admin(telegram_id: int):
+    """Аккаунт сайта по ID из карточки (обычный Telegram или служебный ID клиента сайта)."""
+    from database.requests import (
+        get_site_account_by_telegram_id, get_site_account_by_placeholder_user_id,
+    )
+    try:
+        tg_id = int(telegram_id)
+    except (TypeError, ValueError):
+        return None
+    if tg_id > 0:
+        return get_site_account_by_telegram_id(tg_id)
+    return get_site_account_by_placeholder_user_id(tg_id)
+
+
+# --- Админ меняет контакты клиента без подтверждения звонком/кодом ---
+
+@router.callback_query(F.data.startswith('admin_user_phone:'))
+async def admin_phone_edit_start(callback: CallbackQuery, state: FSMContext):
+    if not is_admin(callback.from_user.id):
+        await callback.answer('⛔ Доступ запрещён', show_alert=True)
+        return
+    telegram_id = int(callback.data.split(':')[1])
+    account = _site_account_for_admin(telegram_id)
+    if not account:
+        await callback.answer('У клиента нет аккаунта сайта', show_alert=True)
+        return
+    from database.requests import site_account_phone
+    current = site_account_phone(account)
+    builder = InlineKeyboardBuilder()
+    if current:
+        builder.row(InlineKeyboardButton(
+            text='🗑 Очистить номер', callback_data=f'admin_user_phone_clear:{telegram_id}',
+        ))
+    builder.row(
+        InlineKeyboardButton(text='⬅️ Назад', callback_data=f'admin_user_view:{telegram_id}'),
+        home_button(),
+    )
+    await state.update_data(admin_contact_telegram_id=telegram_id)
+    await state.set_state(AdminStates.admin_edit_contact_phone)
+    await safe_edit_or_send(
+        callback.message,
+        '📞 <b>Телефон клиента</b>\n\n'
+        + (f'Сейчас: <code>+{escape_html(str(current).lstrip("+"))}</code>\n\n' if current else 'Номер не привязан.\n\n')
+        + 'Отправьте новый номер (например <code>+7 999 123-45-67</code>) — '
+          'админ привязывает напрямую, без звонка подтверждения.',
+        reply_markup=builder.as_markup(), parse_mode='HTML',
+    )
+    await callback.answer()
+
+
+@router.message(AdminStates.admin_edit_contact_phone)
+async def admin_phone_edit_input(message: Message, state: FSMContext):
+    if not is_admin(message.from_user.id):
+        return
+    telegram_id = (await state.get_data()).get('admin_contact_telegram_id')
+    account = _site_account_for_admin(telegram_id) if telegram_id else None
+    if not account:
+        await message.answer('Аккаунт не найден. Откройте карточку клиента заново.')
+        await state.clear()
+        return
+    from bot.services.trial_phone_registry import (
+        normalize_phone, register_site_account_phone, unregister_site_account_phone,
+    )
+    from database.requests import (
+        clear_account_phone, find_site_account_by_phone, get_site_account_by_id,
+        set_account_phone, site_account_phone,
+    )
+    phone = normalize_phone(message.text or '')
+    if len(phone) < 10:
+        await message.answer('Некорректный номер. Пример: <code>+7 999 123-45-67</code>', parse_mode='HTML')
+        return
+    old = site_account_phone(account)
+    other = find_site_account_by_phone(phone, exclude_id=account['id'])
+    if other:
+        clear_account_phone(other['id'])
+    if not set_account_phone(account['id'], phone):
+        await message.answer('Не удалось привязать номер. Попробуйте другой.')
+        return
+    fresh = get_site_account_by_id(account['id']) or {}
+    try:
+        if old and old != phone:
+            unregister_site_account_phone(old, account['id'], fresh.get('telegram_id'))
+        register_site_account_phone(phone, account['id'], fresh.get('telegram_id'))
+    except Exception as e:
+        logger.warning(f'Админ {message.from_user.id}: реестр номера не синхронизирован: {e}')
+    logger.info(f'Админ {message.from_user.id} привязал номер {phone} к аккаунту сайта {account["id"]}')
+    await message.answer(f'✅ Телефон клиента: <code>+{phone}</code>', parse_mode='HTML')
+    await state.clear()
+    await _show_user_view(message, state, int(telegram_id))
+
+
+@router.callback_query(F.data.startswith('admin_user_phone_clear:'))
+async def admin_phone_edit_clear(callback: CallbackQuery, state: FSMContext):
+    if not is_admin(callback.from_user.id):
+        await callback.answer('⛔ Доступ запрещён', show_alert=True)
+        return
+    telegram_id = int(callback.data.split(':')[1])
+    account = _site_account_for_admin(telegram_id)
+    if not account:
+        await callback.answer('У клиента нет аккаунта сайта', show_alert=True)
+        return
+    from bot.services.trial_phone_registry import unregister_site_account_phone
+    from database.requests import clear_account_phone, site_account_phone
+    phone = site_account_phone(account)
+    if clear_account_phone(account['id']) and phone:
+        try:
+            unregister_site_account_phone(phone, account['id'], account.get('telegram_id'))
+        except Exception as e:
+            logger.warning(f'Админ {callback.from_user.id}: реестр номера не очищен: {e}')
+    logger.info(f'Админ {callback.from_user.id} отвязал номер аккаунта сайта {account["id"]}')
+    await state.clear()
+    await _show_user_view_edit(callback, state, telegram_id)
+
+
+@router.callback_query(F.data.startswith('admin_user_email:'))
+async def admin_email_edit_start(callback: CallbackQuery, state: FSMContext):
+    if not is_admin(callback.from_user.id):
+        await callback.answer('⛔ Доступ запрещён', show_alert=True)
+        return
+    telegram_id = int(callback.data.split(':')[1])
+    account = _site_account_for_admin(telegram_id)
+    if not account:
+        await callback.answer('У клиента нет аккаунта сайта', show_alert=True)
+        return
+    current = (account.get('email') or '').strip()
+    builder = InlineKeyboardBuilder()
+    if current:
+        builder.row(InlineKeyboardButton(
+            text='🗑 Очистить почту', callback_data=f'admin_user_email_clear:{telegram_id}',
+        ))
+    builder.row(
+        InlineKeyboardButton(text='⬅️ Назад', callback_data=f'admin_user_view:{telegram_id}'),
+        home_button(),
+    )
+    await state.update_data(admin_contact_telegram_id=telegram_id)
+    await state.set_state(AdminStates.admin_edit_contact_email)
+    await safe_edit_or_send(
+        callback.message,
+        '✉️ <b>Почта клиента</b>\n\n'
+        + (f'Сейчас: <code>{escape_html(current)}</code>\n\n' if current else 'Почта не привязана.\n\n')
+        + 'Отправьте новый адрес — админ меняет напрямую, без письма с кодом.',
+        reply_markup=builder.as_markup(), parse_mode='HTML',
+    )
+    await callback.answer()
+
+
+@router.message(AdminStates.admin_edit_contact_email)
+async def admin_email_edit_input(message: Message, state: FSMContext):
+    if not is_admin(message.from_user.id):
+        return
+    telegram_id = (await state.get_data()).get('admin_contact_telegram_id')
+    account = _site_account_for_admin(telegram_id) if telegram_id else None
+    if not account:
+        await message.answer('Аккаунт не найден. Откройте карточку клиента заново.')
+        await state.clear()
+        return
+    from bot.services.email_sender import normalize_email
+    from database.requests import clear_account_email, find_email_owner_accounts, set_account_email
+    email = normalize_email(message.text or '')
+    if not email:
+        await message.answer('Некорректный адрес почты. Пример: <code>name@mail.ru</code>', parse_mode='HTML')
+        return
+    for owner in find_email_owner_accounts(email, exclude_id=account['id']):
+        clear_account_email(owner['id'])
+    if not set_account_email(account['id'], email):
+        await message.answer('Не удалось привязать почту. Попробуйте другой адрес.')
+        return
+    logger.info(f'Админ {message.from_user.id} привязал почту {email} к аккаунту сайта {account["id"]}')
+    await message.answer(f'✅ Почта клиента: <code>{escape_html(email)}</code>', parse_mode='HTML')
+    await state.clear()
+    await _show_user_view(message, state, int(telegram_id))
+
+
+@router.callback_query(F.data.startswith('admin_user_email_clear:'))
+async def admin_email_edit_clear(callback: CallbackQuery, state: FSMContext):
+    if not is_admin(callback.from_user.id):
+        await callback.answer('⛔ Доступ запрещён', show_alert=True)
+        return
+    telegram_id = int(callback.data.split(':')[1])
+    account = _site_account_for_admin(telegram_id)
+    if not account:
+        await callback.answer('У клиента нет аккаунта сайта', show_alert=True)
+        return
+    from database.requests import clear_account_email
+    clear_account_email(account['id'])
+    logger.info(f'Админ {callback.from_user.id} отвязал почту аккаунта сайта {account["id"]}')
+    await state.clear()
+    await _show_user_view_edit(callback, state, telegram_id)
+
+
 @router.callback_query(F.data.startswith('admin_user_toggle_ban:'))
 async def request_ban_confirmation(callback: CallbackQuery, state: FSMContext):
     """Request confirmation of ban/unban."""

@@ -2069,6 +2069,7 @@
             const body = document.getElementById('emailChangeBody');
             body.innerHTML = `
                 <div class="text-xs text-mist mb-2 text-center">Код отправлен на ${escapeHtml(window._changeEmail)}. Он действует 10 минут.</div>
+                ${res.email_taken ? '<div class="text-[11px] text-mist-dim mb-2 text-center">Этот адрес сейчас на другом аккаунте — после подтверждения кодом он перейдёт сюда.</div>' : ''}
                 <input id="emailChangeCodeInput" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code"
                     class="w-full bg-panel-2 border border-[color:var(--hairline)] rounded-xl px-3.5 py-3 text-sm text-ink mb-2 text-center"
                     style="outline:none;">
@@ -2086,7 +2087,7 @@
 
             const res = await postAPISafe('account/email/change/verify', { email: window._changeEmail, code });
             if (!res.ok) { errBox.textContent = res.message || 'Код неверный или истёк.'; return; }
-            showToast('Почта изменена');
+            showToast(res.transferred ? 'Почта перенесена на этот аккаунт' : 'Почта изменена');
             reloadAccountData();
         }
 
