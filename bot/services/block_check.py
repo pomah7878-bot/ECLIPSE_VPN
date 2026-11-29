@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import socket
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -27,6 +28,9 @@ SCHEDULE_EVERY = 7200
 STREAM_TIMEOUT = 40
 PAUSE = 1.5
 HEADERS = {"User-Agent": "EclipseBot-block-check/1.0"}
+API_TOKEN = os.environ.get("CHEBURCHECK_API_TOKEN", "").strip()
+if API_TOKEN:
+    HEADERS["Authorization"] = f"Bearer {API_TOKEN}"
 
 _cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 _sched: Dict[str, Any] = {"at": 0.0, "ts": 0.0, "checks": []}
@@ -85,6 +89,14 @@ async def check_ip(ip: str) -> Dict[str, Any]:
                 return {"error": "сервис не выдал токен проверки"}
             chunks: List[str] = []
             async with s.get(f"{BASE}/probe/{token}") as r:
+                if r.status == 403:
+                    return {
+                        "total": 0, "blocked": 0, "uncertain": 0, "ok": 0,
+                        "ratio": 0.0, "regions": [],
+                        "cdn": bool(check.get("cdn_providers")),
+                        "listed": bool(check.get("blocked_subnets")),
+                        "no_scanners": True,
+                    }
                 r.raise_for_status()
                 started = time.monotonic()
                 async for raw in r.content:
@@ -119,6 +131,8 @@ def verdict_line(res: Dict[str, Any]) -> Tuple[str, str]:
     """(значок, текст) без адресов."""
     if res.get("error"):
         return "⚪", res["error"]
+    if res.get("no_scanners"):
+        return "⚪", "нет данных сканеров (нужен API-токен cheburcheck)"
     if res["cdn"]:
         return "⚪", "адрес за CDN, проверка по нему неточна"
     text = f"заблокирован в {res['blocked']} из {res['total']} регионов" if res["blocked"] else f"без блокировок ({res['total']} сканеров)"
