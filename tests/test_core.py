@@ -3042,6 +3042,32 @@ class FreeUnlinkedPhoneMigrationTest(unittest.TestCase):
         self.assertIsNone(row)
 
 
+class AdminContactEditTest(unittest.TestCase):
+    """Кнопки смены контактов в карточке админки и корректный вызов safe_edit_or_send."""
+
+    def test_user_card_has_contact_buttons(self):
+        from bot.keyboards.admin_users import user_view_kb
+        kb = user_view_kb(123456789, [], False)
+        texts = [b.text for row in kb.inline_keyboard for b in row]
+        self.assertIn('📞 Телефон', texts)
+        self.assertIn('✉️ Почта', texts)
+
+    def test_safe_edit_or_send_calls_have_no_parse_mode_kwarg(self):
+        # safe_edit_or_send сам хардкодит HTML; лишний kwarg роняет обработчик
+        # нажатия кнопки ("что-то пошло не так").
+        import ast
+        import pathlib
+        path = pathlib.Path(__file__).resolve().parents[1] / 'bot/handlers/admin/users_manage.py'
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+                    and node.func.id == 'safe_edit_or_send':
+                self.assertNotIn(
+                    'parse_mode', [kw.arg for kw in node.keywords],
+                    f'safe_edit_or_send с parse_mode на строке {node.lineno}',
+                )
+
+
 class CabinetPhoneTest(unittest.TestCase):
     """Карточка «Личный кабинет» в боте показывает номер, привязанный в кабинете сайта."""
 

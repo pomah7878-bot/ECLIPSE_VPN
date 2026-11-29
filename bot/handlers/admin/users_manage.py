@@ -311,7 +311,7 @@ async def admin_phone_edit_start(callback: CallbackQuery, state: FSMContext):
         + (f'Сейчас: <code>+{escape_html(str(current).lstrip("+"))}</code>\n\n' if current else 'Номер не привязан.\n\n')
         + 'Отправьте новый номер (например <code>+7 999 123-45-67</code>) — '
           'админ привязывает напрямую, без звонка подтверждения.',
-        reply_markup=builder.as_markup(), parse_mode='HTML',
+        reply_markup=builder.as_markup(),
     )
     await callback.answer()
 
@@ -407,7 +407,7 @@ async def admin_email_edit_start(callback: CallbackQuery, state: FSMContext):
         '✉️ <b>Почта клиента</b>\n\n'
         + (f'Сейчас: <code>{escape_html(current)}</code>\n\n' if current else 'Почта не привязана.\n\n')
         + 'Отправьте новый адрес — админ меняет напрямую, без письма с кодом.',
-        reply_markup=builder.as_markup(), parse_mode='HTML',
+        reply_markup=builder.as_markup(),
     )
     await callback.answer()
 
