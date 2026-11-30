@@ -45,6 +45,7 @@ class _Bot:
 class TelegramAvatarTests(unittest.TestCase):
     def setUp(self):
         telegram_avatars._CACHE.clear()
+        telegram_avatars._last_forced.clear()
 
     def test_loads_largest_photo_and_uses_cache(self):
         bot = _Bot([[ _Photo() ]])
@@ -53,6 +54,21 @@ class TelegramAvatarTests(unittest.TestCase):
         self.assertEqual(first, b"jpeg-bytes")
         self.assertEqual(second, b"jpeg-bytes")
         self.assertEqual(bot.profile_calls, 1)
+
+    def test_force_refreshes_changed_photo_but_is_throttled(self):
+        bot = _Bot([[ _Photo() ]])
+        asyncio.run(telegram_avatars.get_profile_photo(bot, 1020))
+        self.assertEqual(bot.profile_calls, 1)
+
+        # пользователь поменял фото в Telegram; приложение открылось с refresh_avatar=1
+        bot.photos = [[_Photo()]]
+        first = asyncio.run(telegram_avatars.get_profile_photo(bot, 1020, force=True))
+        self.assertEqual(first, b"jpeg-bytes")
+        self.assertEqual(bot.profile_calls, 2)
+
+        # частое открытие экранов не должно стрелять в Telegram API без остановки
+        asyncio.run(telegram_avatars.get_profile_photo(bot, 1020, force=True))
+        self.assertEqual(bot.profile_calls, 2)
 
     def test_no_photo_is_a_nonfatal_empty_result(self):
         bot = _Bot([])

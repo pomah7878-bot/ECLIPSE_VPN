@@ -1,5 +1,6 @@
 # История версий ECLIPSE Unlimited VPN
 
+- **1.623** — аватарки во всех клиентах: фото из Telegram обновляется при открытии приложения (`refresh_avatar=1`, не чаще раза в минуту), своя аватарка сохраняется на сервере и имеет приоритет; эндпоинты `account/avatar/set` и `account/avatar/reset`, миграция v181
 - **1.622** — stealth-узел: добавлен `encryption:none` в VLESS-outbound каскада — без него Xray 26.x отказывался собирать конфиг
 - **1.621** — установка stealth-узла: корректный разбор вывода `xray x25519` (Xray 26.x печатает `PrivateKey:` / `Password (PublicKey):`)
 - **1.620** — каскад RU → RO для stealth-узла: конфигуратор принимает VLESS/SS-ссылку RO-ноды и строит outbound `ro-exit` с routing-правилом; скрипт установки больше НЕ останавливает штатный `xray.service` (только по явному `DISABLE_DEFAULT_XRAY=1`)

@@ -34,7 +34,7 @@ def _add_column(conn: sqlite3.Connection, table: str, column_def: str) -> None:
 INITIAL_VERSION = 73
 
 # Current version of the database schema (incremented when new migrations are added)
-LATEST_VERSION = 180
+LATEST_VERSION = 181
 
 DEFAULT_BROADCAST_STYLE_PROFILE = {
     "schema_version": 1,
@@ -4404,6 +4404,19 @@ def migration_180(conn: sqlite3.Connection) -> None:
     )
 
 
+def migration_181(conn: sqlite3.Connection) -> None:
+    """Своя аватарка пользователя: отдельная таблица, чтобы не тащить BLOB
+    в site_accounts и не ломать существующие запросы к аккаунту."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS account_avatars ("
+        "account_id INTEGER PRIMARY KEY, "
+        "image BLOB NOT NULL, "
+        "mime TEXT NOT NULL DEFAULT 'image/jpeg', "
+        "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+    )
+    logger.info("Migration v181 applied: account_avatars table ready")
+
+
 MIGRATIONS = {
     74: migration_74,
     75: migration_75,
@@ -4511,6 +4524,7 @@ MIGRATIONS = {
     178: migration_178,
     179: migration_179,
     180: migration_180,
+    181: migration_181,
 }
 
 

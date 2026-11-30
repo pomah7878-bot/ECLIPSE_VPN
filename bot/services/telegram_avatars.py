@@ -13,6 +13,11 @@ _MAX_PHOTO_BYTES = 5 * 1024 * 1024
 _PHOTO_TTL_SECONDS = 6 * 60 * 60
 _EMPTY_TTL_SECONDS = 10 * 60
 _CACHE: Dict[int, Tuple[float, Optional[bytes]]] = {}
+# Клиенты просят свежую фотографию при открытии приложения. Один принудительный
+# запрос в минуту на человека: изменения в Telegram видны сразу, но API бота
+# не засыпается запросами при частом переключении между экранами.
+_FORCE_MIN_INTERVAL_SECONDS = 60
+_last_forced: Dict[int, float] = {}
 
 
 def _cached(telegram_id: int) -> Tuple[bool, Optional[bytes]]:
@@ -28,14 +33,21 @@ def _store(telegram_id: int, photo: Optional[bytes]) -> None:
     _CACHE[telegram_id] = (time.monotonic() + ttl, photo)
 
 
-async def get_profile_photo(bot, telegram_id: int) -> Optional[bytes]:
+async def get_profile_photo(bot, telegram_id: int, force: bool = False) -> Optional[bytes]:
     """Returns the user's current Telegram profile photo, or None.
 
+    ``force`` bypasses the 6-hour cache at most once a minute per user: that is
+    how the clients see a photo changed in Telegram right after app open.
     Missing photos and temporary Telegram errors are deliberately non-fatal:
     account login and VPN loading must keep working without an avatar.
     """
     if bot is None:
         return None
+    if force:
+        now = time.monotonic()
+        if now - _last_forced.get(telegram_id, 0) >= _FORCE_MIN_INTERVAL_SECONDS:
+            _last_forced[telegram_id] = now
+            _CACHE.pop(telegram_id, None)
     cached, photo = _cached(telegram_id)
     if cached:
         return photo

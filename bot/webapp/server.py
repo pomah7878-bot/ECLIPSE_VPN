@@ -20,7 +20,7 @@ import hashlib
 import secrets as _secrets_mod
 from datetime import datetime, timezone
 import asyncio
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Tuple
 
 from aiohttp import web
 
@@ -5168,6 +5168,105 @@ async def handle_public_account_telegram_link(request: web.Request) -> web.Respo
     return web.json_response({"ok": True, "url": f"https://t.me/{bot_username}?start=sitelink_{token}"})
 
 
+async def _avatar_fields(account_id: int, account: dict, request: web.Request) -> dict:
+    """Своя аватарка важнее Telegram-фото; ``refresh_avatar=1`` обновляет фото
+    из Telegram прямо при открытии приложения (не чаще раза в минуту)."""
+    empty = {"avatar_base64": None, "avatar_source": None}
+    from database.db_avatars import get_custom_avatar
+
+    custom = get_custom_avatar(account_id)
+    if custom:
+        image, mime = custom
+        prefix = f"data:{mime};base64,"
+        return {
+            "avatar_base64": base64.b64encode(image).decode("ascii"),
+            "avatar_source": "custom",
+            "avatar_mime": mime,
+        }
+    if account.get("telegram_id"):
+        from bot.services.telegram_avatars import get_profile_photo
+        from bot.utils.runtime_state import get_bot_instance
+
+        photo = await get_profile_photo(
+            get_bot_instance(), int(account["telegram_id"]),
+            force=request.query.get("refresh_avatar") == "1",
+        )
+        if photo:
+            return {"avatar_base64": base64.b64encode(photo).decode("ascii"),
+                    "avatar_source": "telegram", "avatar_mime": None}
+    return empty
+
+
+def _decode_uploaded_avatar(raw) -> Optional[Tuple[bytes, str]]:
+    """Принимаем голый base64 или data:image/...; возвращаем (bytes, mime)."""
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    mime = "image/jpeg"
+    if text.startswith("data:"):
+        head, sep, text = text.partition(",")
+        if not sep:
+            return None
+        mime = head[5:].split(";")[0].strip().lower() or "image/jpeg"
+    if mime not in ("image/jpeg", "image/png", "image/webp"):
+        return None
+    try:
+        image = base64.b64decode(text, validate=True)
+    except Exception:
+        return None
+    if not image or len(image) > 512 * 1024:
+        return None
+    if image[:3] == b"\xff\xd8\xff":
+        mime = "image/jpeg"
+    elif image[:8] == b"\x89PNG\r\n\x1a\n":
+        mime = "image/png"
+    elif image[:4] == b"RIFF" and image[8:12] == b"WEBP":
+        mime = "image/webp"
+    else:
+        return None
+    return image, mime
+
+
+async def handle_public_account_avatar_set(request: web.Request) -> web.Response:
+    """POST /api/public/account/avatar/set — своя аватарка (JSON base64)."""
+    account_id = _resolve_account_id_for_request(request)
+    if not account_id:
+        return web.json_response({"ok": False, "message": "Сессия истекла"}, status=401)
+    if not _rl_allowed(f"avatar-acc:{account_id}", 20, 3600):
+        return web.json_response({"ok": False, "message": "Слишком много попыток"}, status=429)
+    _rl_record(f"avatar-acc:{account_id}")
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "message": "Некорректный запрос"}, status=400)
+    if not isinstance(data, dict):
+        return web.json_response({"ok": False, "message": "Некорректный запрос"}, status=400)
+    decoded = _decode_uploaded_avatar(data.get("image") or data.get("avatar_base64"))
+    if not decoded:
+        return web.json_response(
+            {"ok": False, "message": "Нужен JPG/PNG/WebP до 512 КБ"}, status=400
+        )
+    image, mime = decoded
+    from database.db_avatars import set_custom_avatar
+
+    set_custom_avatar(account_id, image, mime)
+    return web.json_response({
+        "ok": True, "avatar_source": "custom", "avatar_mime": mime,
+        "avatar_base64": base64.b64encode(image).decode("ascii"),
+    })
+
+
+async def handle_public_account_avatar_reset(request: web.Request) -> web.Response:
+    """POST /api/public/account/avatar/reset — вернуть аватар из Telegram."""
+    account_id = _resolve_account_id_for_request(request)
+    if not account_id:
+        return web.json_response({"ok": False, "message": "Сессия истекла"}, status=401)
+    from database.db_avatars import delete_custom_avatar
+
+    delete_custom_avatar(account_id)
+    return web.json_response({"ok": True, "avatar_source": "telegram"})
+
+
 async def handle_public_account_session(request: web.Request) -> web.Response:
     """GET /api/public/account/session — данные кабинета для текущей
     сессии (OAuth, вход по коду или Telegram Mini App по initData).
@@ -5215,6 +5314,10 @@ async def handle_public_account_session(request: web.Request) -> web.Response:
             "email_change_enabled": email_change_enabled,
         })
 
+    # Аватар нужен всем клиентам (Android, TV, Windows); телеграм-фото
+    # обновляется при открытии приложения, своя аватарка имеет приоритет.
+    avatar_fields = await _avatar_fields(account_id, account, request)
+
     if account.get("telegram_id"):
         from database.requests import get_user_keys_for_display
         from bot.services.vpn_api import get_public_subscription_url_for_key
@@ -5249,12 +5352,6 @@ async def handle_public_account_session(request: web.Request) -> web.Response:
         from bot.utils.ru_format import format_rub
         balance_human = format_rub(balance_cents, cents=True)
 
-        # The photo is returned only inside this account's authenticated session.
-        # Telegram credentials stay on the server; failures leave the avatar optional.
-        from bot.services.telegram_avatars import get_profile_photo
-        from bot.utils.runtime_state import get_bot_instance
-        avatar = await get_profile_photo(get_bot_instance(), int(account["telegram_id"]))
-
         return web.json_response({
             "ok": True, "logged_in": True, "account_type": "telegram",
             "can_link_oauth": account.get("provider") in (None, "telegram"),
@@ -5262,10 +5359,10 @@ async def handle_public_account_session(request: web.Request) -> web.Response:
             "phone_unlink_blocked": phone_unlink_blocked, "email_unlink_blocked": email_unlink_blocked,
             "email": account.get("email"),
             "email_change_enabled": email_change_enabled,
-            "avatar_base64": base64.b64encode(avatar).decode("ascii") if avatar else None,
             "keys": keys_with_urls,
             "balance_cents": balance_cents,
             "balance_human": balance_human,
+            **avatar_fields,
         })
 
     from database.requests import get_latest_purchase_for_account, get_key_details_by_id
@@ -5276,7 +5373,8 @@ async def handle_public_account_session(request: web.Request) -> web.Response:
                                   "phone_unlink_blocked": phone_unlink_blocked, "email_unlink_blocked": email_unlink_blocked,
                                   "email": account.get("email"),
                                   "email_change_enabled": email_change_enabled,
-                                  "can_link_oauth": not account.get("email")})
+                                  "can_link_oauth": not account.get("email"),
+                                  **avatar_fields})
 
     key = get_key_details_by_id(purchase["vpn_key_id"])
     if not key:
@@ -5285,7 +5383,8 @@ async def handle_public_account_session(request: web.Request) -> web.Response:
                                   "phone_unlink_blocked": phone_unlink_blocked, "email_unlink_blocked": email_unlink_blocked,
                                   "email": account.get("email"),
                                   "email_change_enabled": email_change_enabled,
-                                  "can_link_oauth": not account.get("email")})
+                                  "can_link_oauth": not account.get("email"),
+                                  **avatar_fields})
 
     return web.json_response({
         "ok": True, "logged_in": True, "account_type": "oauth",
@@ -5306,6 +5405,7 @@ async def handle_public_account_session(request: web.Request) -> web.Response:
             "is_trial": _is_trial_key(key),
             "cdn": _cdn_key_info(key["id"], account),
         }],
+        **avatar_fields,
     })
 
 
@@ -7048,6 +7148,8 @@ def create_web_app() -> web.Application:
     app.router.add_post("/api/public/account/key/rename", handle_public_account_key_rename)
     app.router.add_post("/api/public/account/key/delete", handle_public_account_key_delete)
     app.router.add_get("/api/public/account/session", handle_public_account_session)
+    app.router.add_post("/api/public/account/avatar/set", handle_public_account_avatar_set)
+    app.router.add_post("/api/public/account/avatar/reset", handle_public_account_avatar_reset)
     app.router.add_post("/api/public/account/telegram-link", handle_public_account_telegram_link)
     app.router.add_post("/api/public/account/phone-switch", handle_public_account_phone_switch)
     app.router.add_post("/api/public/account/phone-merge", handle_public_account_phone_merge)
