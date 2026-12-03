@@ -17,16 +17,18 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="preload" as="image" href="/static/app-preview/connected.webp?v=3" type="image/webp">
-<link rel="stylesheet" href="/static/app-premium.css?v=22">
+<link rel="stylesheet" href="/static/app-premium.css?v=23">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ECLIPSE Unlimited","applicationCategory":"SecurityApplication","operatingSystem":"Android 7+, Android TV, Windows 10/11","description":"Интеллектуальная система защищённого доступа с автоматическим выбором серверов и умной маршрутизацией.","url":"https://eclipse.unlimited.bot.nu/app","downloadUrl":"https://eclipse.unlimited.bot.nu/client-update/client.apk"}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ECLIPSE Unlimited","applicationCategory":"SecurityApplication","operatingSystem":"Android 8+, Android TV, Windows 10/11","description":"Интеллектуальная система защищённого доступа с автоматическим выбором серверов и умной маршрутизацией.","url":"https://eclipse.unlimited.bot.nu/app","downloadUrl":"https://eclipse.unlimited.bot.nu/client-update/client.apk"}
 </script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
 {"@type":"Question","name":"Чем отличается тариф на 100 ГБ от безлимитного?","acceptedAnswer":{"@type":"Answer","text":"Тариф на 100 ГБ ограничен объёмом трафика, безлимитный — без ограничения по объёму. Актуальные цены и условия показаны в магазине."}},
 {"@type":"Question","name":"Безопасно ли устанавливать APK?","acceptedAnswer":{"@type":"Answer","text":"APK подписан ECLIPSE. Перед установкой можно сверить SHA-256 файла и отпечаток подписи, опубликованные на этой странице."}},
 {"@type":"Question","name":"Работает ли ECLIPSE на Android TV?","acceptedAnswer":{"@type":"Answer","text":"Да, для Android TV есть отдельное приложение ECLIPSE TV с управлением пультом и переносом подписки по QR-коду."}},
-{"@type":"Question","name":"Есть ли приложение для Windows?","acceptedAnswer":{"@type":"Answer","text":"Да, Windows-клиент доступен на отдельной странице: установщик, работа в трее, автозапуск, раздельный туннель и обновления из приложения."}}
+{"@type":"Question","name":"Есть ли приложение для Windows?","acceptedAnswer":{"@type":"Answer","text":"Да, Windows-клиент доступен на отдельной странице: установщик, работа в трее, автозапуск, раздельный туннель и обновления из приложения."}},
+{"@type":"Question","name":"Как обновить приложения ECLIPSE?","acceptedAnswer":{"@type":"Answer","text":"Телефон и Android TV проверяют обновления в приложении, Windows — из меню приложения. Актуальные версии, размер и SHA-256 опубликованы на странице приложений."}},
+{"@type":"Question","name":"Где проверить версию и контрольную сумму файла?","acceptedAnswer":{"@type":"Answer","text":"В endpoint-ах /api/public/client-update, /api/public/tv-update и /api/public/windows-update указаны версия, размер и SHA-256 каждого файла."}}
 ]}
 </script>
 <script>document.documentElement.classList.add('js-motion');window.setTimeout(function(){var d=document.documentElement;if(!d.classList.contains('motion-ready'))d.classList.remove('js-motion');},2500);</script>
@@ -62,6 +64,7 @@
     </a>
     <nav class="nav" id="nav" aria-label="Основная навигация">
         <a href="#features">Возможности</a>
+        <a href="#apps">О приложениях</a>
         <a href="#screens">Скриншоты</a>
         <a href="#tv">Android TV</a>
         <a href="#windows">Windows</a>
@@ -148,7 +151,7 @@
                 <article class="release-card" data-release="android">
                     <span class="platform-label">Android</span>
                     <h3>Телефон</h3>
-                    <p class="release-sub">Универсальный APK · Android 7+</p>
+                    <p class="release-sub">Универсальный APK · Android 8+</p>
                     <div class="release-rows">
                         <div class="release-row"><span>Версия</span><b data-rel-version>загружается…</b></div>
                         <div class="release-row"><span>Размер</span><b data-rel-size>—</b></div>
@@ -193,7 +196,7 @@
 
     <div class="trust">
         <div class="wrap trust-row">
-            <div class="trust-item"><svg><use href="#i-download"/></svg><span><b>Android 7+</b><span>Универсальный APK</span></span></div>
+            <div class="trust-item"><svg><use href="#i-download"/></svg><span><b>Android 8+</b><span>Универсальный APK</span></span></div>
             <div class="trust-item"><svg><use href="#i-tv"/></svg><span><b>Android TV</b><span>Отдельное приложение</span></span></div>
             <div class="trust-item"><svg><use href="#i-shield"/></svg><span><b>Проверка SHA-256</b><span>Подписанный APK</span></span></div>
             <div class="trust-item"><svg><use href="#i-globe"/></svg><span><b>Windows 10/11</b><span>Клиент для ПК</span></span></div>
@@ -216,6 +219,70 @@
                 <article class="feature reveal" style="--d:.22s"><span class="idx">06</span><div class="feature-icon"><svg><use href="#i-lock"/></svg></div><h3>Kill Switch</h3><p>При обрыве VPN интернет блокируется, пока защищённое соединение не восстановится.</p></article>
                 <article class="feature reveal" style="--d:.26s"><span class="idx">07</span><div class="feature-icon"><svg><use href="#i-infinity"/></svg></div><h3>Unlimited Experience</h3><p>Безлимитный трафик, все доступные локации и максимальная скорость на Premium.</p></article>
                 <article class="feature reveal" style="--d:.30s"><span class="idx">08</span><div class="feature-icon"><svg><use href="#i-tv"/></svg></div><h3>Smart TV</h3><p>Отдельное приложение для Android TV с управлением пультом и QR-переносом подписки.</p></article>
+            </div>
+        </div>
+    </section>
+
+    <section class="section" id="apps">
+        <div class="wrap">
+            <div class="section-head">
+                <span class="eyebrow">О приложениях</span>
+                <h2>Один аккаунт — <span class="gold">три устройства.</span></h2>
+                <p>Общая подписка, одинаковые списки рекламы и одинаковая защита. Ниже — что умеет каждое приложение и как оно обновляется.</p>
+            </div>
+            <div class="release-grid">
+                <article class="release-card">
+                    <span class="platform-label">Android</span>
+                    <h3>Телефон</h3>
+                    <p class="release-sub">Android 8.0+ · универсальный APK</p>
+                    <ul class="app-info-list">
+                        <li><b>Вход:</b> код из бота, e-mail, номер телефона, Google и Яндекс.</li>
+                        <li><b>Аватар:</b> подтягивается из Telegram; свой можно выбрать из галереи и обрезать перед сохранением.</li>
+                        <li><b>Проверка сайтов:</b> доступность сервисов через туннель, подсказка смены сервера при сбоях.</li>
+                        <li><b>Реклама:</b> единые списки рекламы и трекеров, свои домены и импорт списка.</li>
+                        <li><b>Защита:</b> Kill Switch, автоподключение, раздельный туннель, предупреждение о строгом Private DNS.</li>
+                        <li><b>Ещё:</b> три режима маршрутизации, выбор протокола, AI-поддержка и диагностика.</li>
+                    </ul>
+                    <div class="app-note"><b>Обновление:</b> приложение само проверяет новую версию; APK и SHA-256 этой страницы — исходный источник.</div>
+                    <div class="release-actions">
+                        <a class="btn btn-gold btn-sm" href="/app/phone">Подробнее</a>
+                        <a class="btn btn-glass btn-sm" href="/client-update/client.apk">Скачать APK</a>
+                    </div>
+                </article>
+                <article class="release-card">
+                    <span class="platform-label">Android TV</span>
+                    <h3>Телевизор</h3>
+                    <p class="release-sub">Android TV · APK с управлением пультом</p>
+                    <ul class="app-info-list">
+                        <li><b>Управление:</b> крупные элементы и навигация пультом ДУ, включение в одно касание.</li>
+                        <li><b>Подписка:</b> перенос с телефона по QR-коду; вход через телефон или e-mail.</li>
+                        <li><b>Проверка сайтов:</b> таблица доступности сервисов с временем ответа.</li>
+                        <li><b>Реклама:</b> тот же базовый список доменов и редактор своих доменов.</li>
+                        <li><b>Защита:</b> Kill Switch, выбор сервера и протокола, уведомления о состоянии туннеля.</li>
+                    </ul>
+                    <div class="app-note"><b>Обновление:</b> сборка для ARM-телевизоров компактнее; версия и хеш подтягиваются с сервера.</div>
+                    <div class="release-actions">
+                        <a class="btn btn-gold btn-sm" href="/app/tv">Подробнее</a>
+                        <a class="btn btn-glass btn-sm" href="/client-update/tv.apk">Скачать APK</a>
+                    </div>
+                </article>
+                <article class="release-card">
+                    <span class="platform-label">Windows</span>
+                    <h3>Компьютер</h3>
+                    <p class="release-sub">Windows 10/11 x64 · установщик .exe</p>
+                    <ul class="app-info-list">
+                        <li><b>Работа в фоне:</b> трей, автозапуск и запуск от имени администратора.</li>
+                        <li><b>Сеть:</b> три режима маршрутизации, раздельный туннель по процессам, Kill Switch.</li>
+                        <li><b>Аккаунт:</b> вход по коду/почте/телефону, перенос подписки по QR, аватар.</li>
+                        <li><b>Реклама:</b> общий список доменов с импортом и своими исключениями.</li>
+                        <li><b>Диагностика:</b> проверка сайтов, PIN-блокировка, обновление из приложения.</li>
+                    </ul>
+                    <div class="app-note"><b>Обновление:</b> версия в установщике, приложении и на сервере обновления всегда одинакова.</div>
+                    <div class="release-actions">
+                        <a class="btn btn-gold btn-sm" href="/app/windows">Подробнее</a>
+                        <a class="btn btn-glass btn-sm" href="/api/public/windows-update">Проверить версию</a>
+                    </div>
+                </article>
             </div>
         </div>
     </section>
@@ -298,7 +365,7 @@
                 <p>Без регистрации на сторонних сайтах и сложных настроек. Всё начинается с одного APK.</p>
             </div>
             <div class="steps">
-                <article class="step reveal" style="--d:.02s"><span class="step-line"></span><h3>Скачайте приложение</h3><p>Универсальный APK для Android 7+ с официальной страницы.</p></article>
+                <article class="step reveal" style="--d:.02s"><span class="step-line"></span><h3>Скачайте приложение</h3><p>Универсальный APK для Android 8+ с официальной страницы.</p></article>
                 <article class="step reveal" style="--d:.07s"><span class="step-line"></span><h3>Установите ECLIPSE</h3><p>Разрешите установку из браузера и подтвердите установку APK.</p></article>
                 <article class="step reveal" style="--d:.12s"><span class="step-line"></span><h3>Войдите в аккаунт</h3><p>Код из бота, номер телефона, Google или Яндекс.</p></article>
                 <article class="step reveal" style="--d:.17s"><h3>Нажмите подключение</h3><p>Одна кнопка — и трафик защищён. Сервер выбирается автоматически.</p></article>
@@ -384,6 +451,8 @@
                 <details><summary>Работает ли ECLIPSE на Android TV?</summary><p>Да. Для телевизоров есть отдельное приложение <a href="/app/tv">ECLIPSE TV</a> с управлением пультом, крупными кнопками и переносом подписки с телефона по QR-коду.</p></details>
                 <details><summary>Есть ли приложение для Windows?</summary><p>Да. Windows-клиент с работой в трее, автозапуском, PIN-блокировкой, импортом подписки и раздельным туннелем доступен на <a href="/app/windows">отдельной странице</a>.</p></details>
                 <details><summary>Как перенести подписку на телевизор?</summary><p>Откройте ECLIPSE TV, выберите перенос подписки и покажите QR-код. На телефоне отсканируйте его в приложении ECLIPSE — подписка появится на телевизоре автоматически.</p></details>
+                <details><summary>Как обновить приложения?</summary><p>Телефон и TV проверяют обновления в приложении и предлагают скачать новую сборку. Windows-клиент обновляется из меню приложения. Актуальные версии и ссылки на файлы всегда показаны <a href="#releases">выше на странице</a>.</p></details>
+                <details><summary>Где проверить версию и контрольную сумму?</summary><p>Откройте <a href="/api/public/client-update">client-update</a>, <a href="/api/public/tv-update">tv-update</a> или <a href="/api/public/windows-update">windows-update</a>: там указаны версия, размер и SHA-256. Перед установкой сверьте хеш скачанного файла.</p></details>
                 <details><summary>Почему Android предупреждает при установке?</summary><p>Приложение распространяется напрямую, не через Google Play, поэтому Android показывает стандартное предупреждение. Это не вирус: подпись и SHA-256 можно проверить на этой странице.</p></details>
             </div>
         </div>
@@ -399,7 +468,7 @@
                     <a class="btn btn-gold btn-lg" href="/client-update/client.apk" download="ECLIPSE Unlimited.apk">Скачать для Android <span class="arrow" aria-hidden="true">↗</span></a>
                     <a class="btn btn-glass btn-lg" href="https://eclipse.unlimited.bot.nu/shop">Оформить подписку</a>
                 </div>
-                <div class="final-small">Android 7+ · Android TV · Windows 10/11</div>
+                <div class="final-small">Android 8+ · Android TV · Windows 10/11</div>
             </div>
         </div>
     </section>

@@ -50,7 +50,7 @@
                     <a class="btn btn-glass btn-lg" href="#screens">Смотреть экраны</a>
                 </div>
                 <ul class="hero-points">
-                    <li>✓ Android 7+</li>
+                    <li>✓ Android 8+</li>
                     <li>✓ Универсальный APK</li>
                     <li>✓ Проверка SHA-256</li>
                     <li>✓ Бесплатно</li>
@@ -77,7 +77,7 @@
 
     <div class="trust">
         <div class="wrap trust-row">
-            <div class="trust-item"><b>Android 7+</b><span>Универсальный APK</span></div>
+            <div class="trust-item"><b>Android 8+</b><span>Универсальный APK</span></div>
             <div class="trust-item"><b>Одно касание</b><span>Без настроек</span></div>
             <div class="trust-item"><b>Kill Switch</b><span>Защита при обрыве</span></div>
             <div class="trust-item"><b>QR-перенос</b><span>На другое устройство</span></div>
@@ -174,7 +174,7 @@
                 <div class="footer-col"><b>Помощь</b><a href="/app#faq">FAQ</a><a href="#install">Установка</a><a href="/app">Все приложения</a></div>
             </div>
         </div>
-        <div class="footer-bottom"><span>© <span id="year">2026</span> ECLIPSE Unlimited</span><span>Android 7+ · APK</span></div>
+        <div class="footer-bottom"><span>© <span id="year">2026</span> ECLIPSE Unlimited</span><span>Android 8+ · APK</span></div>
     </div>
 </footer>
 
@@ -188,9 +188,9 @@
     fetch('/api/public/client-update').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (rel) {
         var sha = rel.sha256 ? String(rel.sha256).toLowerCase() : '';
         var meta = document.getElementById('releaseMeta');
-        meta.textContent = 'Версия ' + (rel.version_name || '—') + (sha ? ' · SHA-256 ' + sha.slice(0, 12) + '…' + sha.slice(-8) : '') + ' · Android 7+';
+        meta.textContent = 'Версия ' + (rel.version_name || '—') + (sha ? ' · SHA-256 ' + sha.slice(0, 12) + '…' + sha.slice(-8) : '') + ' · Android 8+';
         if (sha) meta.title = 'SHA-256: ' + sha;
-    }).catch(function () { document.getElementById('releaseMeta').textContent = 'Android 7+ · универсальный APK'; });
+    }).catch(function () { document.getElementById('releaseMeta').textContent = 'Android 8+ · универсальный APK'; });
 })();
 </script>
 <script src="/static/app-release.js?v=1" defer></script>

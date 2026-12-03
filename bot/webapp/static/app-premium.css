@@ -453,6 +453,21 @@ h1 .line { display: block; }
 .release-panel-head b { font-size: 13px; }
 .release-panel-head span { color: var(--dim); font-size: 10px; }
 
+/* ---------- App detail cards ---------- */
+.app-info-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 9px; }
+.app-info-list li { position: relative; padding-left: 19px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.app-info-list li::before {
+    content: ''; position: absolute; left: 2px; top: 7px; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--gold-bright); box-shadow: 0 0 0 3px rgba(245, 192, 74, .12);
+}
+.app-info-list li b { color: var(--white); font-weight: 650; }
+.app-note {
+    margin-top: 15px; padding: 10px 12px; border-radius: 12px;
+    background: rgba(245, 192, 74, .07); border: 1px solid rgba(245, 192, 74, .18);
+    color: var(--dim); font-size: 11px; line-height: 1.55;
+}
+.app-note b { color: var(--champagne); }
+
 /* ---------- steps ---------- */
 .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; counter-reset: step; }
 .step {
