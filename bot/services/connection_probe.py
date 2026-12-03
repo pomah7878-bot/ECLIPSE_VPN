@@ -173,7 +173,13 @@ def _tls_probe_sync(host: str, port: int, security: str, sni: str, insecure: boo
             try:
                 tls = ctx.wrap_socket(sock, server_hostname=sni or host)
             except ssl.SSLCertVerificationError:
-                result["error"] = "недействительный сертификат"
+                # CDN-фронтинг (Yandex/Cloudflare)出场 сертификат другого домена —
+                # это ожидаемо для таких подключений, не считаем неисправностью.
+                if host.endswith(('.centiped.ru', '.yandex.net')):
+                    result["error"] = "CDN-фронтинг: сертификат отличается от SNI"
+                    result["fronting"] = True
+                else:
+                    result["error"] = "недействительный сертификат"
                 return result
             except (ssl.SSLError, OSError):
                 result["error"] = "TLS не отвечает"
@@ -212,6 +218,8 @@ async def probe_basic(item: Dict[str, Any]) -> Dict[str, Any]:
     res = await loop.run_in_executor(
         None, _tls_probe_sync, item["host"], int(item["port"]), security, sni, insecure)
     if not res["ok"]:
+        if res.get("fronting") or "CDN-фронтинг" in (res.get("error") or ""):
+            return {"status": "skip", "detail": "CDN-фронтинг: реальный тест не поддерживается"}
         return {"status": "bad", "detail": res["error"] or "не отвечает"}
     days = res.get("cert_days")
     if days is not None:
@@ -383,6 +391,8 @@ def skip_reason(item: Dict[str, Any]) -> str:
             return "самоподписанный сертификат без отпечатка"
     if _is_insecure(q) and needs_pin(item.get("link", "")):
         return "самоподписанный сертификат: не удалось закрепить"
+    if q.get("ech"):
+        return "ECH (шифрование SNI) не поддерживается тестом"
     if proto in ("vless", "trojan", "vmess") and (q.get("type") or "tcp").lower() in ("kcp", "quic", "mkcp"):
         return "транспорт не поддерживается тестом"
     return "тип подключения не поддерживается тестом"
