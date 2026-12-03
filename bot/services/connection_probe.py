@@ -173,7 +173,7 @@ def _tls_probe_sync(host: str, port: int, security: str, sni: str, insecure: boo
             try:
                 tls = ctx.wrap_socket(sock, server_hostname=sni or host)
             except ssl.SSLCertVerificationError:
-                # CDN-фронтинг (Yandex/Cloudflare)出场 сертификат другого домена —
+                # CDN-фронтинг (Yandex/Cloudflare) возвращает сертификат другого домена —
                 # это ожидаемо для таких подключений, не считаем неисправностью.
                 if host.endswith(('.centiped.ru', '.yandex.net')):
                     result["error"] = "CDN-фронтинг: сертификат отличается от SNI"
