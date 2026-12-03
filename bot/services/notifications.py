@@ -30,6 +30,7 @@ PAYMENT_TYPE_LABELS: Dict[str, str] = {
     'trial': '🎁 Пробная подписка',
     'demo': '🧪 Демо',
     'promo_free': '🎟 Промокод 100%',
+    'license': '🔑 Лицензия бота',
 }
 
 
@@ -94,9 +95,11 @@ def _get_payment_action(order: Dict[str, Any]) -> str:
     payment_type = order.get('payment_type', '')
     if payment_type == 'trial':
         return 'trial'
+    if payment_type == 'license' or order.get('license_key'):
+        return 'license'
 
     explicit_action = order.get('_payment_action')
-    if explicit_action in ('new_key', 'renewal', 'trial', 'cdn_pack', 'topup'):
+    if explicit_action in ('new_key', 'renewal', 'trial', 'cdn_pack', 'topup', 'license'):
         return explicit_action
 
     return 'renewal' if order.get('vpn_key_id') else 'new_key'
@@ -402,6 +405,8 @@ async def notify_admins_payment(bot: Bot, order: Dict[str, Any]) -> None:
         # Title - depends on the action
         if action == 'trial':
             header = '🎁 <b>Пробная подписка</b>'
+        elif action == 'license':
+            header = '🔑 <b>Покупка лицензии бота</b>'
         elif action == 'cdn_pack':
             header = '🈴 <b>Пакет CDN</b>'
         elif action == 'topup':
@@ -432,7 +437,9 @@ async def notify_admins_payment(bot: Bot, order: Dict[str, Any]) -> None:
         # We show the host only for a real renewal of an existing key.
         if action == 'renewal' and server_name != 'Не выбран':
             lines.append(f'🌐 Хост: {escape_html(server_name)}')
-        if action != 'topup':
+        if action == 'license':
+            lines.append(f'🔑 Ключ: <code>{escape_html(str(order.get("license_key") or ""))}</code>')
+        if action != 'topup' and action != 'license':
             lines.append(f'🎫 Тариф: {escape_html(tariff_name)}')
         lines.append(f'💳 Метод: {payment_label}')
         lines.append(f'💵 Сумма: {amount_str}')

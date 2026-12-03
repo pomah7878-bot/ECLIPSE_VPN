@@ -114,6 +114,26 @@ async def issue_license_for_order(
         return "error", purchase
 
     logger.info(f"Лицензия выдана: order_id={order_id}, key={mask_license_key(license_key)}")
+    # Уведомляем админов об оплате лицензии (обычные платежи идут через
+    # notify_admins_payment, а лицензионный сценарий — отдельный).
+    try:
+        from bot.utils.runtime_state import get_bot_instance
+        bot_instance = get_bot_instance()
+        if bot_instance is not None:
+            from bot.services.notifications import notify_admins_payment
+            order = dict(purchase)
+            order.update({
+                "order_id": order_id,
+                "license_key": license_key,
+                "tariff_name": tariff_name,
+                "payment_type": "license",
+                "_payment_action": "license",
+                "_site_buyer_label": name,
+            })
+            await notify_admins_payment(bot_instance, order)
+    except Exception as e:
+        logger.warning(f"Не удалось уведомить админов об оплате лицензии {order_id}: {e}")
+
     return "issued", {
         "license_key": license_key, "features": features,
         "duration_days": duration_days, "tariff_name": tariff_name,
