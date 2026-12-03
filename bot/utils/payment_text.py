@@ -1,6 +1,6 @@
 """Текст платежей: плательщик видит срок, трафик, устройства и название сервиса."""
 
-PREFIXES = ("Подписка на ", "Пополнение баланса", "Оплата услуг ")
+PREFIXES = ("Подписка на ", "Пополнение баланса", "Оплата услуг ", "Лицензия")
 
 
 def duration_label(days) -> str:
@@ -62,6 +62,26 @@ def public_description(tariff=None, short=False) -> str:
 
 def topup_description() -> str:
     return f"Пополнение баланса · {_brand()}"[:100]
+
+
+def license_description(tariff=None) -> str:
+    """Подпись платежа за лицензию бота: видно, что это лицензия, и её срок."""
+    name = ""
+    days = None
+    if tariff:
+        name = str(tariff.get("name") or "").strip()
+        try:
+            days = int(tariff.get("duration_days") or 0)
+        except (TypeError, ValueError):
+            days = None
+    label = duration_label(days) if days else ""
+    parts = ["Лицензия"]
+    if name:
+        parts.append(f"«{name}»")
+    if label:
+        parts.append(f"на {label}")
+    parts.append(_brand())
+    return " · ".join(parts)[:100]
 
 
 def clean_description(description) -> str:

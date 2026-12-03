@@ -112,12 +112,13 @@ async def buy_license_tariff_selected(callback: CallbackQuery):
 
     try:
         from aiogram import Bot
+        from bot.utils.payment_text import license_description
         bot_instance = callback.bot
         bot_info = await bot_instance.get_me()
         result = await create_yookassa_qr_payment(
             amount_rub=tariff_final_price(tariff),
             order_id=order_id,
-            description=f"Whitelabel-лицензия «{tariff['name']}»",
+            description=license_description(tariff),
             bot_name=bot_info.username,
         )
     except Exception as e:
