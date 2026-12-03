@@ -468,11 +468,40 @@ def tuic_outbound(link: str) -> Optional[Dict[str, Any]]:
             "udp_relay_mode": q.get("udp_relay_mode") or "native", "tls": tls}
 
 
+def hysteria2_singbox_outbound(link: str) -> Optional[Dict[str, Any]]:
+    """Hysteria2 с obfs=salamander: Xray не поддерживает obfs, sing-box — поддерживает."""
+    try:
+        parsed = urllib.parse.urlparse(link)
+        host, port = parsed.hostname, parsed.port
+    except ValueError:
+        return None
+    if not host or not port or not parsed.username:
+        return None
+    q = _query(link)
+    out: Dict[str, Any] = {
+        "type": "hysteria2", "tag": "probe", "server": host, "server_port": port,
+        "password": urllib.parse.unquote(parsed.username),
+        "tls": {
+            "enabled": True, "server_name": q.get("sni") or host,
+            "alpn": [a for a in (q.get("alpn") or "h3").split(",") if a],
+        },
+    }
+    if q.get("obfs"):
+        out["obfs"] = {"type": q["obfs"], "password": q.get("obfs-password", "")}
+    return out
+
+
 async def probe_singbox(item: Dict[str, Any], singbox: str) -> Dict[str, Any]:
-    """Реальный тест TUIC через sing-box."""
-    outbound = tuic_outbound(item.get("link", ""))
-    if outbound is None:
-        return {"status": "skip", "detail": "ссылка TUIC не разобрана"}
+    """Реальный тест TUIC и Hysteria2+obfs через sing-box."""
+    proto = str(item.get("protocol") or "").lower()
+    if proto in ("hysteria2", "hy2"):
+        outbound = hysteria2_singbox_outbound(item.get("link", ""))
+        if outbound is None:
+            return {"status": "skip", "detail": "ссылка Hysteria2 не разобрана"}
+    else:
+        outbound = tuic_outbound(item.get("link", ""))
+        if outbound is None:
+            return {"status": "skip", "detail": "ссылка TUIC не разобрана"}
     port = _free_port()
     config = {"log": {"disabled": True},
               "inbounds": [{"type": "mixed", "listen": "127.0.0.1", "listen_port": port}],
@@ -592,6 +621,11 @@ async def probe_all(key: Dict[str, Any], use_xray: bool = True) -> Dict[str, Any
             if use_xray:
                 real = await probe_wireguard(item)
         elif item.get("protocol") == "tuic":
+            if singbox:
+                async with sem:
+                    real = await probe_singbox(item, singbox)
+        elif str(item.get("protocol") or "").lower() in ("hysteria2", "hy2") and (
+                _query(item.get("link", "")).get("obfs") or _query(item.get("link", "")).get("obfs-password")):
             if singbox:
                 async with sem:
                     real = await probe_singbox(item, singbox)
