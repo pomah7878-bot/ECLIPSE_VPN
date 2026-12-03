@@ -205,9 +205,17 @@ def _tls_probe_sync(host: str, port: int, security: str, sni: str, insecure: boo
                 pass
 
 
+def _fronting_whitelist(item: Dict[str, Any]) -> bool:
+    """«Белые списки · LTE/5G» — CDN-фронтинг для мобильных сетей, тест не покрывает."""
+    name = str(item.get("name") or "")
+    return "Белые списки" in name and "LTE/5G" in name
+
+
 async def probe_basic(item: Dict[str, Any]) -> Dict[str, Any]:
     """Проверка 1 для одного подключения."""
     proto = item.get("protocol", "")
+    if _fronting_whitelist(item):
+        return {"status": "skip", "detail": "Белые списки · LTE/5G: тест не поддерживается"}
     if proto in UDP_PROTOCOLS or item.get("kind") == "conf":
         return {"status": "skip", "detail": skip_reason(item)}
     q = _query(item.get("link", ""))
@@ -407,6 +415,8 @@ def _free_port() -> int:
 async def probe_xray(item: Dict[str, Any], xray: str) -> Dict[str, Any]:
     """Проверка 2: реальный запрос в интернет через это подключение."""
     link = item.get("link", "")
+    if _fronting_whitelist(item):
+        return {"status": "skip", "detail": "Белые списки · LTE/5G: тест не поддерживается"}
     q = _query(link)
     if (q.get("type") or "").lower() == "xhttp" and str(item.get("host") or "").endswith(".centiped.ru"):
         return {"status": "skip", "detail": "CDN-фронтинг (XHTTP): реальный тест не поддерживается"}
