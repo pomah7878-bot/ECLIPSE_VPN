@@ -122,13 +122,20 @@ async def issue_license_for_order(
         if bot_instance is not None:
             from bot.services.notifications import notify_admins_payment
             order = dict(purchase)
+            # Подтягиваем реального пользователя, чтобы в уведомлении была
+            # ссылка tg://user и имя, а не безликий ID.
+            from database.requests import get_user_by_telegram_id
+            user = get_user_by_telegram_id(purchase['telegram_id'])
+            if user:
+                order['user_id'] = user.get('id')
             order.update({
                 "order_id": order_id,
                 "license_key": license_key,
-                "tariff_name": tariff_name,
+                "tariff_name": tariff_name or "Лицензия бота",
                 "payment_type": "license",
                 "_payment_action": "license",
                 "_site_buyer_label": name,
+                "price_rub": purchase.get('price_rub'),
             })
             await notify_admins_payment(bot_instance, order)
     except Exception as e:
