@@ -407,6 +407,9 @@ def _free_port() -> int:
 async def probe_xray(item: Dict[str, Any], xray: str) -> Dict[str, Any]:
     """Проверка 2: реальный запрос в интернет через это подключение."""
     link = item.get("link", "")
+    q = _query(link)
+    if (q.get("type") or "").lower() == "xhttp" and str(item.get("host") or "").endswith(".centiped.ru"):
+        return {"status": "skip", "detail": "CDN-фронтинг (XHTTP): реальный тест не поддерживается"}
     pin = ""
     if needs_pin(link):
         q = _query(link)
