@@ -5271,6 +5271,11 @@ async def handle_public_account_session(request: web.Request) -> web.Response:
     """GET /api/public/account/session — данные кабинета для текущей
     сессии (OAuth, вход по коду или Telegram Mini App по initData).
     Показывает ВСЕ ключи для клиентов, вошедших через Telegram-мост."""
+    # Кнопку «привязать Google/Яндекс/VK» не показываем, если в боте выключены
+    # все способы OAuth или для них не заданы ключи: единый источник — oauth/providers.
+    from bot.services.oauth import get_configured_providers
+    oauth_available = bool(get_configured_providers())
+
     account_id = _resolve_account_id_for_request(request, create=not request.query.get("phone_only"))
     if not account_id:
         if request.query.get("phone_only") and _get_telegram_id(request):
@@ -5354,7 +5359,7 @@ async def handle_public_account_session(request: web.Request) -> web.Response:
 
         return web.json_response({
             "ok": True, "logged_in": True, "account_type": "telegram",
-            "can_link_oauth": account.get("provider") in (None, "telegram"),
+            "can_link_oauth": oauth_available and account.get("provider") in (None, "telegram"),
             "phone": site_account_phone(account),
             "phone_unlink_blocked": phone_unlink_blocked, "email_unlink_blocked": email_unlink_blocked,
             "email": account.get("email"),
@@ -5373,7 +5378,7 @@ async def handle_public_account_session(request: web.Request) -> web.Response:
                                   "phone_unlink_blocked": phone_unlink_blocked, "email_unlink_blocked": email_unlink_blocked,
                                   "email": account.get("email"),
                                   "email_change_enabled": email_change_enabled,
-                                  "can_link_oauth": not account.get("email"),
+                                  "can_link_oauth": oauth_available and not account.get("email"),
                                   **avatar_fields})
 
     key = get_key_details_by_id(purchase["vpn_key_id"])
@@ -5383,12 +5388,12 @@ async def handle_public_account_session(request: web.Request) -> web.Response:
                                   "phone_unlink_blocked": phone_unlink_blocked, "email_unlink_blocked": email_unlink_blocked,
                                   "email": account.get("email"),
                                   "email_change_enabled": email_change_enabled,
-                                  "can_link_oauth": not account.get("email"),
+                                  "can_link_oauth": oauth_available and not account.get("email"),
                                   **avatar_fields})
 
     return web.json_response({
         "ok": True, "logged_in": True, "account_type": "oauth",
-        "can_link_oauth": not account.get("email"),  # вошёл по телефону — предлагаем Google/Яндекс/VK
+        "can_link_oauth": oauth_available and not account.get("email"),  # вошёл по телефону — предлагаем Google/Яндекс/VK
         "phone": site_account_phone(account),
         "phone_unlink_blocked": phone_unlink_blocked, "email_unlink_blocked": email_unlink_blocked,
         "email": account.get("email"),
