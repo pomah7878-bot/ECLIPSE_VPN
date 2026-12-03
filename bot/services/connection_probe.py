@@ -217,6 +217,10 @@ async def probe_basic(item: Dict[str, Any]) -> Dict[str, Any]:
     if _fronting_whitelist(item):
         return {"status": "skip", "detail": "Белые списки · LTE/5G: тест не поддерживается"}
     if proto in UDP_PROTOCOLS or item.get("kind") == "conf":
+        q = _query(item.get("link", ""))
+        # Hysteria2 с obfs проверяем через sing-box (Xray не поддерживает obfs).
+        if proto in ("hysteria2", "hy2") and (q.get("obfs") or q.get("obfs-password")):
+            return {"status": "ok", "detail": "Hysteria2 + obfs: проверяем через sing-box"}
         return {"status": "skip", "detail": skip_reason(item)}
     q = _query(item.get("link", ""))
     security = (q.get("security") or ("tls" if proto == "trojan" else "")).lower()
