@@ -1337,7 +1337,8 @@ class AuditFixesTest(unittest.TestCase):
         from bot.services import panel_tls
         ssl_for = lambda sid, proto="https": asyncio.run(panel_tls.panel_ssl(sid, "h", 1, proto))
         # самоподписанный: отпечаток запоминается при первом подключении и больше не перепроверяется
-        with mock.patch.object(panel_tls, "_probe_sync", return_value="ab" * 32) as probe:
+        with mock.patch.object(panel_tls, "_ca_valid_sync", return_value=False), \
+             mock.patch.object(panel_tls, "_probe_sync", return_value="ab" * 32) as probe:
             self.assertIsInstance(ssl_for(21), aiohttp.Fingerprint)
             self.assertIsInstance(ssl_for(21), aiohttp.Fingerprint)
             self.assertEqual(probe.call_count, 1)
@@ -1354,6 +1355,43 @@ class AuditFixesTest(unittest.TestCase):
             self.assertIs(ssl_for(21), False)
         finally:
             st.set_setting("panel_tls_pin", "1")
+
+    def test_panel_ssl_upgrades_fingerprint_to_ca(self):
+        """Панель с самоподписанным сертификатом перешла на сертификат центра."""
+        import asyncio
+        from unittest import mock
+        from bot.services import panel_tls
+        key = "panel_tls_pin_31"
+        st.set_setting(key, "cd" * 32)
+        try:
+            with mock.patch.object(panel_tls, "_ca_valid_sync", return_value=True) as check, \
+                 mock.patch.object(panel_tls, "_probe_sync") as probe:
+                self.assertIs(asyncio.run(panel_tls.panel_ssl(31, "h", 1)), True)
+                check.assert_called_once_with("h", 1)
+                probe.assert_not_called()
+                self.assertEqual(st.get_setting(key), "ca")
+            # после перехода повторно проверять CA не нужно
+            with mock.patch.object(panel_tls, "_ca_valid_sync") as check:
+                self.assertIs(asyncio.run(panel_tls.panel_ssl(31, "h", 1)), True)
+                check.assert_not_called()
+        finally:
+            st.set_setting(key, "")
+
+    def test_panel_ssl_keeps_pin_for_self_signed(self):
+        """Сменившийся самоподписанный сертификат не принимается молча."""
+        import asyncio
+        import aiohttp
+        from unittest import mock
+        from bot.services import panel_tls
+        key = "panel_tls_pin_32"
+        st.set_setting(key, "ef" * 32)
+        try:
+            with mock.patch.object(panel_tls, "_ca_valid_sync", return_value=False):
+                ssl_param = asyncio.run(panel_tls.panel_ssl(32, "h", 1))
+            self.assertIsInstance(ssl_param, aiohttp.Fingerprint)
+            self.assertEqual(st.get_setting(key), "ef" * 32)
+        finally:
+            st.set_setting(key, "")
 
 
 class ShopThemesTest(unittest.TestCase):

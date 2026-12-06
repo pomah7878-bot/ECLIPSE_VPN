@@ -513,6 +513,14 @@ class XUIClient(BaseVPNClient):
                 except json.JSONDecodeError:
                     body = {}
                 return resp.status, body
+        except aiohttp.ServerFingerprintMismatch as e:
+            logger.warning(
+                "Сертификат панели %s (сервер %s) не совпадает с запомненным отпечатком. "
+                "Если сертификат сменён законно, сбросьте настройку panel_tls_pin_%s в базе бота.",
+                self.server['name'], self.server_id, self.server_id,
+            )
+            logger.debug(f"Raw API запрос {method} {endpoint} упал: {e}")
+            return 0, {}
         except (aiohttp.ClientError, asyncio.TimeoutError) as e:
             logger.debug(f"Raw API запрос {method} {endpoint} упал: {e}")
             return 0, {}
