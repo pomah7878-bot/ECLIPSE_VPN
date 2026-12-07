@@ -3846,6 +3846,26 @@ class ClearAccountEmailTest(unittest.TestCase):
         from database.requests import clear_account_email
         self.assertFalse(clear_account_email(999999))
 
+    def test_unlink_invalidates_existing_sessions(self):
+        """Старые cookie перестают работать сразу после «Это не я»."""
+        import time
+        from database.requests import get_or_create_site_account, clear_account_email
+        from database.db_settings import get_setting
+        from database.connection import get_db
+
+        account = get_or_create_site_account("email", "revoke3@example.com", email="revoke3@example.com")
+        key = "site_session_min_%d" % account["id"]
+        with get_db() as conn:
+            conn.execute("DELETE FROM settings WHERE key = ?", (key,))
+        self.assertIsNone(get_setting(key))
+
+        before = int(time.time())
+        self.assertTrue(clear_account_email(account["id"]))
+        after = int(time.time())
+        value = get_setting(key)  # кэш должен быть сброшен, иначе вернётся None
+        self.assertIsNotNone(value)
+        self.assertTrue(before <= int(value) <= after)
+
 
 class EmailUnlinkApiTest(unittest.TestCase):
     """Отвязка почты из кабинета и приложения: контактную — можно, единственный вход — нельзя."""

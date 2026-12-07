@@ -89,6 +89,20 @@ python3 panel_audit.py
 venv/bin/python scripts/node_probe.py
 ```
 
+## Поиск дубликатов пользователей — `find_duplicate_users.py`
+
+Ищет одного и того же человека в Telegram-боте, на сайте и в Android-приложении по всем признакам сразу: телефон, email, Telegram-ID, HWID-устройства, IP и внутренним связям. Только читает базу, ничего не меняет.
+
+```bash
+python3 scripts/find_duplicate_users.py                          # своя БД
+python3 scripts/find_duplicate_users.py /path/to/vpn_bot.db      # SQLite-дамп
+python3 scripts/find_duplicate_users.py dump.sql.gz --out dup.csv --json dup.json
+```
+
+Ключи: `--include-links` (показать и обычную привязку Telegram-пользователя к сайт-аккаунту), `--include-same-source` (дубли внутри одного канала), `--ip-max-users N` (не связывать по IP, если адрес общий у большего числа людей), `--no-mask` (не маскировать значения в консоли).
+
+В CSV/JSON пишутся полные значения; в консоли телефоны, email, устройства и IP маскируются.
+
 ## Остальное
 
 - `check_release.sh` — проверка перед релизом, что в коммит не попало личное.

@@ -736,6 +736,13 @@ def clear_account_email(account_id: int) -> bool:
                 )
         else:
             conn.execute("UPDATE site_accounts SET email = NULL WHERE id = ?", (account_id,))
+    # Почта отвязана — уже выданные сессии должны перестать действовать:
+    # иначе «❌ Это не я» закрывает вход по почте, но посторонний остаётся
+    # внутри кабинета со старой cookie и может продолжать пользоваться подпиской.
+    import time as _time
+    from .db_settings import invalidate_settings_cache, set_setting
+    set_setting(f"site_session_min_{account_id}", str(int(_time.time())))
+    invalidate_settings_cache()
     return True
 
 
