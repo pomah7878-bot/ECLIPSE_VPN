@@ -46,7 +46,7 @@ async def main() -> int:
     import aiohttp
     timeout = aiohttp.ClientTimeout(total=15)
     async with aiohttp.ClientSession(timeout=timeout) as session:
-        async with session.get(url, headers={"User-Agent": ua}) as resp:
+        async with session.get(url, headers={"User-Agent": ua, "Accept-Encoding": "identity"}) as resp:
             body = await resp.read()
             print(f"URL: {url}")
             print(f"HTTP: {resp.status}")
@@ -69,7 +69,7 @@ async def main() -> int:
             if resp.status != 200:
                 print(f"body-prefix: {raw[:120]!r}")
             if resp.headers.get("content-encoding"):
-                print("⚠️ Content-Encoding присутствует — клиент может не распаковать тело")
+                print("⚠️ Content-Encoding присутствует даже при Accept-Encoding: identity — проверить upstream")
     return 0
 
 
