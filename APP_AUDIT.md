@@ -58,3 +58,11 @@
   публичных API, AI, БД, APK и Windows-обновления.
 - systemd-юниты `eclipse-vpn` и `eclipse-ai` получили безопасные ограничения:
   `UMask=0077`, `NoNewPrivileges=true`, `PrivateTmp=true`, `TimeoutStopSec=30`.
+
+## Windows update reliability
+
+`/api/public/windows-update` теперь кэширует последний успешный ответ не
+только в памяти, но и в `client_update/windows-latest.json`. Если GitHub
+недоступен или временно ограничил запросы, клиент получает последнюю
+известную версию вместо 503. Fallback проверен принудительной подменой
+репозитория на несуществующий: endpoint вернул 200 с данными из кэша.

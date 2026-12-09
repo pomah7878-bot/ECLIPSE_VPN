@@ -14,6 +14,7 @@ import html as _html_module
 import logging
 import mimetypes
 import os
+from pathlib import Path
 import base64
 import hmac
 import hashlib
@@ -2123,11 +2124,26 @@ async def handle_windows_update_info(request: web.Request) -> web.Response:
         }
         _WINDOWS_RELEASE_CACHE["data"] = data
         _WINDOWS_RELEASE_CACHE["at"] = now
+        # Дисковый кэш: если GitHub временно недоступен/лимитирует запросы,
+        # Windows-клиент всё равно получит последнюю известную версию.
+        try:
+            cache_path = Path(_client_update_dir()) / "windows-latest.json"
+            tmp = cache_path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(cache_path)
+        except Exception as cache_err:  # noqa: BLE001
+            logger.debug("Windows update cache write: %s", cache_err)
         return web.json_response(data)
     except Exception as e:
         logger.warning(f"Windows update info: {e}")
         if cached:
             return web.json_response(cached)
+        try:
+            cache_path = Path(_client_update_dir()) / "windows-latest.json"
+            if cache_path.exists():
+                return web.json_response(json.loads(cache_path.read_text(encoding="utf-8")))
+        except Exception as cache_err:  # noqa: BLE001
+            logger.debug("Windows update cache read: %s", cache_err)
         return web.json_response({"ok": False, "error": "unavailable"}, status=503)
 
 
