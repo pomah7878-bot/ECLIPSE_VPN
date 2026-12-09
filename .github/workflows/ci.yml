@@ -47,6 +47,10 @@ jobs:
         run: |
           python -m unittest tests.test_subscription_hotfix -v
 
+      - name: User merge regression tests
+        run: |
+          python -m unittest tests.test_user_merge -v
+
       - name: Check for accidentally committed secrets
         run: |
           if find . -name "secrets.env" -not -name "*.example" | grep -q .; then

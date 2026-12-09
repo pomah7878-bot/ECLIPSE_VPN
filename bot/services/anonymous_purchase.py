@@ -328,6 +328,18 @@ async def claim_anonymous_purchase(claim_code: str, telegram_id: int, username: 
 
     mark_anonymous_purchase_claimed(claim_code, telegram_id, key_id)
 
+    # Служебный users-двойник гостевой покупки (site_*/anon_*) больше не нужен:
+    # переносим его платежи/покупки/баланс на реального Telegram-пользователя.
+    _placeholder_id = purchase.get("placeholder_user_id")
+    if _placeholder_id:
+        try:
+            from database.connection import get_db
+            from database.db_accounts import merge_placeholder_user_into
+            with get_db() as conn:
+                merge_placeholder_user_into(conn, int(_placeholder_id), int(real_user_id))
+        except Exception as e:
+            logger.warning(f"Не удалось слить placeholder покупки {claim_code}: {e}")
+
     # Если покупка была сделана через сайт под OAuth-аккаунтом (Google/Яндекс/VK) —
     # связываем ЭТОТ аккаунт с реальным telegram_id, чтобы при следующем входе
     # через тот же OAuth сразу показывались все реальные ключи, а не только

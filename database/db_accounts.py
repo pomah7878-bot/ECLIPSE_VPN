@@ -93,7 +93,19 @@ def _get_or_create_telegram_site_account(telegram_id: int, referred_by_code: Opt
     сохраняя ту же уникальность, что и для OAuth-провайдеров."""
     existing = get_site_account_by_telegram_id(telegram_id)
     if existing:
-        return existing
+        # Если аккаунт когда-то был сайтовым, у него мог остаться служебный
+        # users-двойник. При входе через Telegram вливаем его и удаляем.
+        try:
+            with get_db() as conn:
+                target = conn.execute(
+                    "SELECT id FROM users WHERE telegram_id = ?", (telegram_id,)
+                ).fetchone()
+                placeholder = existing.get("placeholder_user_id")
+                if target and placeholder:
+                    merge_placeholder_user_into(conn, int(placeholder), int(target["id"]))
+        except Exception as e:
+            logger.warning("Не удалось слить служебного пользователя site_account %s: %s", existing.get("id"), e)
+        return get_site_account_by_telegram_id(telegram_id) or existing
     with get_db() as conn:
         cursor = conn.execute(
             "INSERT INTO site_accounts (provider, provider_user_id, telegram_id, referred_by_code) VALUES ('telegram', ?, ?, ?)",
@@ -171,6 +183,155 @@ def phone_merge_blocker(keep: Dict[str, Any], drop: Dict[str, Any]) -> Optional[
     return None
 
 
+
+
+# Таблицы, где user_id/telegram_id может ссылаться на служебного пользователя.
+# При слиянии переносим всё на реального владельца, чтобы не потерять историю.
+_TG_REF_COLUMNS = (
+    ("support_threads", "user_telegram_id"),
+    ("trial_verified_phones", "telegram_id"),
+    ("user_channel_read_status", "telegram_id"),
+    ("license_purchases", "telegram_id"),
+    ("license_trials", "telegram_id"),
+    ("site_login_codes", "telegram_id"),
+    ("promo_link_visits", "telegram_id"),
+    ("bonus_task_claims", "telegram_id"),
+    ("roulette_spins", "telegram_id"),
+    ("collab_members", "telegram_id"),
+)
+
+
+_USER_REF_COLUMNS = (
+    ("vpn_keys", "user_id"),
+    ("payments", "user_id"),
+    ("support_threads", "user_id"),
+    ("promo_codes", "issued_to_user_id"),
+    ("promo_redemptions", "user_id"),
+    ("promo_link_visits", "user_id"),
+    ("extension_core_operations", "target_user_id"),
+    ("key_operation_log", "user_id"),
+    ("balance_operations", "user_id"),
+    ("user_group_trials", "user_id"),
+    ("trial_devices", "user_id"),
+    ("trial_device_blocks", "user_id"),
+    ("trial_device_blocks", "owner_user_id"),
+    ("cdn_packs", "user_id"),
+    ("cdn_promo_claims", "user_id"),
+    ("bonus_task_claims", "user_id"),
+    ("roulette_spins", "user_id"),
+    ("collab_members", "user_id"),
+    ("ip_abuse", "user_id"),
+    ("ip_abuse_events", "user_id"),
+    ("referral_stats", "referrer_id"),
+    ("referral_stats", "referral_id"),
+    ("users", "referred_by"),
+)
+
+
+def _column_exists(conn, table: str, column: str) -> bool:
+    try:
+        return any(row[1] == column for row in conn.execute(f"PRAGMA table_info({table})"))
+    except sqlite3.Error:
+        return False
+
+
+def _move_user_ref(conn, table: str, column: str, source_id: int, target_id: int) -> None:
+    if _column_exists(conn, table, column):
+        # OR IGNORE: не падаем на UNIQUE-индексах (например, user_group_trials)
+        conn.execute(
+            f"UPDATE OR IGNORE {table} SET {column} = ? WHERE {column} = ?",
+            (target_id, source_id),
+        )
+
+
+def merge_placeholder_user_into(conn, source_id: int, target_id: int) -> bool:
+    """Вливает служебного пользователя (telegram_id < 0) в реального.
+
+    Вызывать только когда владение подтверждено: Telegram привязан к
+    сайт-аккаунту, либо объединяются два сайт-аккаунта. Переносятся ключи,
+    платежи, покупки, баланс, история операций и реферальные связи.
+    Возвращает True, если source удалён.
+    """
+    source_id, target_id = int(source_id), int(target_id)
+    if not source_id or not target_id or source_id == target_id:
+        return False
+    src = conn.execute("SELECT * FROM users WHERE id = ?", (source_id,)).fetchone()
+    dst = conn.execute("SELECT * FROM users WHERE id = ?", (target_id,)).fetchone()
+    if not src or not dst:
+        return False
+    src_tg = int(src["telegram_id"] or 0)
+    dst_tg = int(dst["telegram_id"] or 0)
+    if src_tg >= 0:
+        # Служебная запись обязана иметь отрицательный telegram_id.
+        return False
+
+    # Сайт-аккаунты, для которых source был placeholder: после привязки
+    # Telegram placeholder больше не нужен.
+    conn.execute(
+        "UPDATE site_accounts SET placeholder_user_id = NULL WHERE placeholder_user_id = ?",
+        (source_id,),
+    )
+    # Покупки, оформленные анонимно, теперь принадлежат реальному пользователю.
+    if _column_exists(conn, "anonymous_purchases", "placeholder_user_id"):
+        conn.execute(
+            "UPDATE anonymous_purchases SET placeholder_user_id = ? WHERE placeholder_user_id = ?",
+            (target_id, source_id),
+        )
+
+    for table, column in _USER_REF_COLUMNS:
+        _move_user_ref(conn, table, column, source_id, target_id)
+
+    # Отрицательный telegram_id мог попасть в реестры как «телеграм-владелец».
+    if src_tg and dst_tg > 0:
+        for table, column in _TG_REF_COLUMNS:
+            _move_user_ref(conn, table, column, src_tg, dst_tg)
+
+    # Переносим накопленный баланс и флаги, не затирая данные реального пользователя.
+    conn.execute(
+        """UPDATE users SET
+               personal_balance = COALESCE(personal_balance, 0) + COALESCE(?, 0),
+               used_trial = MAX(COALESCE(used_trial, 0), COALESCE(?, 0)),
+               from_app = MAX(COALESCE(from_app, 0), COALESCE(?, 0)),
+               referral_coefficient = COALESCE(referral_coefficient, ?),
+               active_promo_code_id = COALESCE(active_promo_code_id, ?),
+               language = COALESCE(NULLIF(language, ''), ?),
+               first_name = COALESCE(NULLIF(first_name, ''), ?),
+               last_name = COALESCE(NULLIF(last_name, ''), ?),
+               created_at = MIN(created_at, ?)
+           WHERE id = ?""",
+        (
+            src["personal_balance"] or 0,
+            src["used_trial"] or 0,
+            src["from_app"] or 0,
+            src["referral_coefficient"],
+            src["active_promo_code_id"],
+            src["language"],
+            src["first_name"],
+            src["last_name"],
+            src["created_at"],
+            target_id,
+        ),
+    )
+
+    # Если после переноса на source всё ещё ссылаются — не удаляем запись.
+    for table, column in _USER_REF_COLUMNS:
+        if _column_exists(conn, table, column):
+            if conn.execute(
+                f"SELECT 1 FROM {table} WHERE {column} = ? LIMIT 1", (source_id,)
+            ).fetchone():
+                return False
+    if src_tg and dst_tg > 0:
+        for table, column in _TG_REF_COLUMNS:
+            if _column_exists(conn, table, column):
+                if conn.execute(
+                    f"SELECT 1 FROM {table} WHERE {column} = ? LIMIT 1", (src_tg,)
+                ).fetchone():
+                    return False
+    conn.execute("DELETE FROM users WHERE id = ? AND telegram_id < 0", (source_id,))
+    logger.info("Служебный пользователь %s слит в пользователя %s", source_id, target_id)
+    return True
+
+
 def merge_site_account_into(keep_id: int, drop_id: int, phone_normalized: Optional[str] = None) -> Optional[str]:
     """Вливает аккаунт drop (вход по номеру / кодом из бота / по почте) в keep:
     покупки, ключи, Telegram, номер и почту. None — если телефон не передан,
@@ -193,6 +354,7 @@ def merge_site_account_into(keep_id: int, drop_id: int, phone_normalized: Option
             return "Пользователь Telegram не найден."
         for placeholder in {drop.get("placeholder_user_id"), keep_placeholder if telegram_id else None} - {None, owner}:
             conn.execute("UPDATE vpn_keys SET user_id = ? WHERE user_id = ?", (owner, placeholder))
+            merge_placeholder_user_into(conn, int(placeholder), int(owner))
         conn.execute("UPDATE anonymous_purchases SET site_account_id = ? WHERE site_account_id = ?", (keep_id, drop_id))
         # Реестр номеров (его читает бот) не должен указывать на удалённый аккаунт
         conn.execute("UPDATE trial_verified_phones SET site_account_id = ? WHERE site_account_id = ?", (keep_id, drop_id))
@@ -247,11 +409,13 @@ def link_oauth_to_site_account(account_id: int, telegram_id: int) -> bool:
     конфликта уникальности telegram_id."""
     with get_db() as conn:
         duplicate = conn.execute(
-            "SELECT id FROM site_accounts WHERE telegram_id = ? AND id != ?",
+            "SELECT id, placeholder_user_id FROM site_accounts WHERE telegram_id = ? AND id != ?",
             (telegram_id, account_id),
         ).fetchone()
+        duplicate_placeholder_id = None
         if duplicate:
             duplicate_id = duplicate["id"]
+            duplicate_placeholder_id = duplicate["placeholder_user_id"]
             conn.execute(
                 "UPDATE anonymous_purchases SET site_account_id = ? WHERE site_account_id = ?",
                 (account_id, duplicate_id),
@@ -262,15 +426,20 @@ def link_oauth_to_site_account(account_id: int, telegram_id: int) -> bool:
             "UPDATE site_accounts SET telegram_id = ? WHERE id = ? AND telegram_id IS NULL",
             (telegram_id, account_id),
         )
-        if cursor.rowcount:
-            # Ключи, купленные в кабинете до привязки, лежат на служебной личности аккаунта —
-            # переносим их на Telegram-пользователя, иначе после привязки они пропадут из кабинета
-            conn.execute(
-                """UPDATE vpn_keys SET user_id = (SELECT id FROM users WHERE telegram_id = ?)
-                   WHERE user_id = (SELECT placeholder_user_id FROM site_accounts WHERE id = ?)
-                     AND EXISTS (SELECT 1 FROM users WHERE telegram_id = ?)""",
-                (telegram_id, account_id, telegram_id),
-            )
+        # Ключи/платежи, купленные в кабинете до привязки, лежат на служебной
+        # личности аккаунта — переносим их на Telegram-пользователя. Делаем это
+        # и при повторной привязке, когда telegram_id уже стоял.
+        target = conn.execute(
+            "SELECT id FROM users WHERE telegram_id = ?", (telegram_id,)
+        ).fetchone()
+        placeholder = conn.execute(
+            "SELECT placeholder_user_id FROM site_accounts WHERE id = ?", (account_id,)
+        ).fetchone()
+        if target:
+            for ph in (placeholder["placeholder_user_id"] if placeholder else None,
+                       duplicate_placeholder_id):
+                if ph:
+                    merge_placeholder_user_into(conn, int(ph), int(target["id"]))
         return cursor.rowcount > 0
 
 
