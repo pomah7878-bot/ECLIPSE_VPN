@@ -2,6 +2,10 @@
 Description=ECLIPSE Unlimited AI Support Service
 After=network.target
 [Service]
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStopSec=30
 Type=simple
 User=root
 WorkingDirectory=/root/EclipseVPN

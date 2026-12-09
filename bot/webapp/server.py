@@ -6973,6 +6973,7 @@ _LICENSE_GATE_ALWAYS_ALLOWED_PREFIXES = (
     "/awg-open/",
     "/api/status",
     "/api/ping",
+    "/health",
     "/api/devices",
     "/api/license/",
     "/api/creator/",
@@ -7084,6 +7085,25 @@ async def _static_js_css_revalidate(request: web.Request, response: web.StreamRe
         response.headers.setdefault("Cache-Control", "public, max-age=86400")
 
 
+
+async def handle_health(request: web.Request) -> web.Response:
+    """Публичный health-check для мониторинга: процесс и БД живы."""
+    db_ok = True
+    try:
+        from database.connection import get_db
+        with get_db() as conn:
+            conn.execute("SELECT 1").fetchone()
+    except Exception as e:  # noqa: BLE001
+        db_ok = False
+        logger.warning("health: БД недоступна: %s", e)
+    payload = {
+        "status": "ok" if db_ok else "degraded",
+        "service": "eclipse-vpn",
+        "db": "ok" if db_ok else "error",
+    }
+    return web.json_response(payload, status=200 if db_ok else 503)
+
+
 def create_web_app() -> web.Application:
     """Создаёт aiohttp приложение с маршрутами WebApp."""
     app = web.Application(middlewares=[cors_middleware, license_gate_middleware, bad_input_middleware], client_max_size=12 * 1024 * 1024)
@@ -7112,6 +7132,7 @@ def create_web_app() -> web.Application:
     app.router.add_get("/api/public/key/{key_id}/inbounds", handle_public_key_inbounds)
     app.router.add_get("/api/status", handle_status)
     app.router.add_get("/api/ping", handle_ping)
+    app.router.add_get("/health", handle_health)
     app.router.add_get("/api/devices", handle_devices)
     app.router.add_get("/api/language", handle_language)
     app.router.add_post("/api/ai-consult", handle_ai_consult)
