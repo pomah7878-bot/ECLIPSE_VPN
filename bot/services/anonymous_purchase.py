@@ -288,7 +288,7 @@ async def claim_anonymous_purchase(claim_code: str, telegram_id: int, username: 
     """
     from database.requests import (
         get_anonymous_purchase_by_claim_code, mark_anonymous_purchase_claimed,
-        get_or_create_user, reassign_vpn_key_owner, link_oauth_to_site_account,
+        get_or_create_user, reassign_vpn_key_owner,
     )
 
     purchase = get_anonymous_purchase_by_claim_code(claim_code)
@@ -297,14 +297,8 @@ async def claim_anonymous_purchase(claim_code: str, telegram_id: int, username: 
 
     if purchase["status"] == "claimed":
         if purchase.get("claimed_by_telegram_id") == telegram_id:
-            # Ретроактивно связываем OAuth-аккаунт, если это не было сделано
-            # раньше (например, покупка/клейм были до появления этой логики).
-            site_account_id = purchase.get("site_account_id")
-            if site_account_id:
-                try:
-                    link_oauth_to_site_account(site_account_id, telegram_id)
-                except Exception as e:
-                    logger.warning(f"Не удалось связать site_account {site_account_id} с telegram_id {telegram_id}: {e}")
+            # Не связываем сайт-аккаунт автоматически: claim-код — bearer-секрет,
+            # и автоматическая привязка могла бы открыть чужой аккаунт.
             try:
                 from bot.services import trial_guard
                 trial_guard.transfer_claimed_purchase(purchase, telegram_id)
@@ -339,17 +333,6 @@ async def claim_anonymous_purchase(claim_code: str, telegram_id: int, username: 
                 merge_placeholder_user_into(conn, int(_placeholder_id), int(real_user_id))
         except Exception as e:
             logger.warning(f"Не удалось слить placeholder покупки {claim_code}: {e}")
-
-    # Если покупка была сделана через сайт под OAuth-аккаунтом (Google/Яндекс/VK) —
-    # связываем ЭТОТ аккаунт с реальным telegram_id, чтобы при следующем входе
-    # через тот же OAuth сразу показывались все реальные ключи, а не только
-    # тот, что был куплен изначально.
-    site_account_id = purchase.get("site_account_id")
-    if site_account_id:
-        try:
-            link_oauth_to_site_account(site_account_id, telegram_id)
-        except Exception as e:
-            logger.warning(f"Не удалось связать site_account {site_account_id} с telegram_id {telegram_id}: {e}")
 
     # Пробник, полученный на сайте, должен считаться использованным и в
     # Telegram — иначе тем же человеком можно взять второй пробник в боте.

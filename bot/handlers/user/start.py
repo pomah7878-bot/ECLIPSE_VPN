@@ -7,7 +7,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.exceptions import TelegramForbiddenError
 from config import ADMIN_IDS
 from database.requests import get_or_create_user, is_user_banned, get_setting, is_referral_enabled, get_user_by_referral_code, set_user_referrer
-from bot.states.user_states import StartStates
+from bot.states.user_states import StartStates, SiteLinkStates
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from bot.handlers.user.payments.base import PAYMENT_DEEPLINK_PREFIX
 from bot.utils.page_flow import (
@@ -21,6 +21,49 @@ from bot.utils.user_pages import render_access_blocked_page
 from bot.handlers.user.support import _start_support_dialog
 
 logger = logging.getLogger(__name__)
+
+
+def _mask_email(email: str) -> str:
+    email = (email or "").strip()
+    if "@" not in email:
+        return email
+    local, domain = email.split("@", 1)
+    if len(local) <= 2:
+        return local[:1] + "***@" + domain
+    return local[:2] + "***@" + domain
+
+
+def _mask_phone(phone: str) -> str:
+    digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+    if len(digits) <= 4:
+        return "***"
+    return "***" + digits[-4:]
+
+
+def _site_account_label(account: dict) -> str:
+    """Безопасное описание сайт-аккаунта для экрана подтверждения привязки."""
+    provider = str(account.get("provider") or "").strip()
+    labels = {
+        "google": "Google", "yandex": "Яндекс", "vk": "VK",
+        "phone": "телефон", "email": "email", "telegram": "Telegram",
+        "guest_code": "гостевой аккаунт",
+    }
+    parts = []
+    if provider:
+        parts.append(labels.get(provider.lower(), provider))
+    email = str(account.get("email") or "").strip()
+    if email:
+        parts.append(_mask_email(email))
+    try:
+        from database.requests import site_account_phone
+        phone = site_account_phone(account)
+    except Exception:  # noqa: BLE001
+        phone = account.get("phone")
+    if phone:
+        parts.append(_mask_phone(str(phone)))
+    if not parts:
+        parts.append(f"аккаунт #{account.get('id')}")
+    return " · ".join(parts)
 
 router = Router()
 
@@ -492,6 +535,81 @@ async def cmd_start(message: Message, state: FSMContext, command: CommandObject)
     await _continue_start(message, state, user, args, is_new, user_id, username)
 
 
+
+@router.callback_query(F.data == 'site_link_confirm')
+async def site_link_confirm(callback: CallbackQuery, state: FSMContext):
+    """Подтверждение привязки Telegram к сайт-аккаунту (защита от CSRF/захвата)."""
+    from database.requests import (
+        verify_telegram_link_token, get_site_account_by_id, link_oauth_to_site_account,
+        adopt_account_purchase_keys, get_user_internal_id,
+    )
+    from bot.keyboards.admin import home_only_kb
+
+    data = await state.get_data()
+    token = str(data.get('site_link_token') or '')
+    expected_account_id = data.get('site_link_account_id')
+    account_id = verify_telegram_link_token(token)
+    if not account_id or expected_account_id is None or int(expected_account_id) != int(account_id):
+        await state.clear()
+        await callback.answer('Ссылка устарела. Запросите привязку заново.', show_alert=True)
+        return
+
+    account = get_site_account_by_id(int(account_id))
+    if not account:
+        await state.clear()
+        await callback.answer('Аккаунт не найден. Запросите привязку заново.', show_alert=True)
+        return
+    if account.get('telegram_id'):
+        await state.clear()
+        await safe_edit_or_send(
+            callback.message,
+            '⚠️ К этому аккаунту на сайте уже привязан Telegram. Ничего не изменено.',
+            reply_markup=home_only_kb(),
+        )
+        await callback.answer()
+        return
+
+    if not link_oauth_to_site_account(int(account_id), callback.from_user.id, allow_merge=False):
+        await state.clear()
+        await safe_edit_or_send(
+            callback.message,
+            '⚠️ Не удалось привязать Telegram: у вас уже есть аккаунт на сайте. '
+            'Войдите в него и привяжите Telegram оттуда — так ничего не потеряется.',
+            reply_markup=home_only_kb(),
+        )
+        await callback.answer()
+        return
+
+    internal_id = get_user_internal_id(callback.from_user.id)
+    if internal_id:
+        try:
+            adopt_account_purchase_keys(int(account_id), int(internal_id))
+        except Exception as e:  # noqa: BLE001
+            logger.warning('site_link_confirm: не удалось перенести ключи аккаунта %s: %s', account_id, e)
+
+    await state.clear()
+    await safe_edit_or_send(
+        callback.message,
+        '✅ <b>Telegram привязан к аккаунту на сайте!</b>\n\n'
+        'Ключи с сайта теперь в разделе «Мои ключи», а уведомления будут приходить сюда.',
+        reply_markup=home_only_kb(),
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == 'site_link_cancel')
+async def site_link_cancel(callback: CallbackQuery, state: FSMContext):
+    """Отмена привязки Telegram к сайт-аккаунту."""
+    from bot.keyboards.admin import home_only_kb
+    await state.clear()
+    await safe_edit_or_send(
+        callback.message,
+        '❌ Привязка Telegram к аккаунту на сайте отменена.',
+        reply_markup=home_only_kb(),
+    )
+    await callback.answer()
+
+
 @router.callback_query(F.data.startswith("set_lang:"), StartStates.choosing_language)
 async def on_language_chosen(callback: CallbackQuery, state: FSMContext):
     """Сохраняет выбранный язык нового пользователя и продолжает /start
@@ -695,14 +813,14 @@ async def _continue_start(
         return
 
     if args and args.startswith('sitelink_'):
-        # Клиент сайта (телефон / Google / Яндекс / VK) привязывает свой Telegram из личного кабинета
-        from database.requests import (
-            verify_telegram_link_token, link_oauth_to_site_account, get_site_account_by_id,
-            adopt_account_purchase_keys,
-        )
+        # ВАЖНО: ссылка — bearer-токен. Привязка только после явного
+        # подтверждения в боте, иначе злоумышленник может отправить жертве
+        # свою ссылку и получить доступ к её ключам/покупкам.
+        from database.requests import verify_telegram_link_token, get_site_account_by_id
         from bot.keyboards.admin import home_only_kb
 
-        account_id = verify_telegram_link_token(args[len('sitelink_'):].strip())
+        token = args[len('sitelink_'):].strip()
+        account_id = verify_telegram_link_token(token)
         account = get_site_account_by_id(account_id) if account_id else None
         if not account:
             text = '⚠️ Ссылка устарела. Нажмите «Привязать Telegram» в личном кабинете на сайте ещё раз.'
@@ -710,12 +828,23 @@ async def _continue_start(
             text = '✅ Этот Telegram уже привязан к вашему аккаунту на сайте.'
         elif account.get('telegram_id'):
             text = '⚠️ К этому аккаунту на сайте уже привязан другой Telegram.'
-        elif link_oauth_to_site_account(account_id, telegram_id):
-            adopt_account_purchase_keys(account_id, user['id'])
-            text = ('✅ <b>Telegram привязан к аккаунту на сайте!</b>\n\n'
-                    'Ключи с сайта теперь в разделе «Мои ключи», а уведомления будут приходить сюда.')
         else:
-            text = '⚠️ Не удалось привязать Telegram. Попробуйте ещё раз или напишите в поддержку.'
+            await state.set_state(SiteLinkStates.confirm)
+            await state.update_data(site_link_token=token, site_link_account_id=int(account_id))
+            builder = InlineKeyboardBuilder()
+            builder.row(
+                InlineKeyboardButton(text='✅ Привязать', callback_data='site_link_confirm'),
+                InlineKeyboardButton(text='❌ Отмена', callback_data='site_link_cancel'),
+            )
+            await send_target.answer(
+                '🔗 <b>Подтвердите привязку Telegram</b>\n\n'
+                f'Аккаунт на сайте: {escape_html(_site_account_label(account))}\n\n'
+                'Если это ваш аккаунт — подтвердите привязку. '
+                'Если вы не запрашивали её, нажмите «Отмена».',
+                parse_mode='HTML',
+                reply_markup=builder.as_markup(),
+            )
+            return
         await send_target.answer(text, parse_mode='HTML', reply_markup=home_only_kb())
         return
 

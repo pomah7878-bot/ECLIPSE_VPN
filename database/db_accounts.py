@@ -398,7 +398,7 @@ def get_or_create_site_account_by_phone(phone_normalized: str, referred_by_code:
         return dict(row)
 
 
-def link_oauth_to_site_account(account_id: int, telegram_id: int) -> bool:
+def link_oauth_to_site_account(account_id: int, telegram_id: int, *, allow_merge: bool = True) -> bool:
     """Привязывает telegram_id к уже существующему (например, OAuth) аккаунту —
     используется, когда клиент подтверждает через бота, что этот аккаунт сайта его.
 
@@ -413,6 +413,10 @@ def link_oauth_to_site_account(account_id: int, telegram_id: int) -> bool:
             (telegram_id, account_id),
         ).fetchone()
         duplicate_placeholder_id = None
+        if duplicate and not allow_merge:
+            # Защита от захвата: не удаляем сайт-аккаунт и покупки другого
+            # человека, если привязка пришла по bearer-ссылке.
+            return False
         if duplicate:
             duplicate_id = duplicate["id"]
             duplicate_placeholder_id = duplicate["placeholder_user_id"]

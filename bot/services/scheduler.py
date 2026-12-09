@@ -521,9 +521,46 @@ async def send_backup_archive(bot: Bot) -> None:
         
         # File name with date
         today = datetime.now().strftime("%Y-%m-%d")
-        filename = f"backup_{today}.zip"
+
+        # Архив содержит БД бота (пароли панелей, OAuth/платёжные секреты,
+        # приватный ключ лицензий) и БД панелей. В Telegram отправляем ТОЛЬКО
+        # зашифрованный контейнер. Без пароля — не отправляем сырой архив.
+        passphrase = (os.environ.get("BACKUP_ARCHIVE_PASSPHRASE", "") or "").strip()
+        if not passphrase:
+            logger.error(
+                "BACKUP_ARCHIVE_PASSPHRASE не задан — сырой архив бэкапа в Telegram "
+                "не отправляется. Локальные копии сохранены; задайте пароль в secrets.env."
+            )
+            for admin_id in ADMIN_IDS:
+                try:
+                    await bot.send_message(
+                        admin_id,
+                        "⚠️ <b>Бэкап создан локально, но не отправлен в Telegram</b>\n\n"
+                        "Архив содержит секреты (пароли панелей, OAuth/платёжные ключи, "
+                        "приватный ключ лицензий), поэтому отправка без шифрования отключена.\n\n"
+                        "Задайте <code>BACKUP_ARCHIVE_PASSPHRASE</code> в <code>secrets.env</code> "
+                        "и перезапустите бота. Старые незашифрованные архивы удалите.",
+                        parse_mode="HTML",
+                    )
+                except Exception as e:
+                    logger.warning("Не удалось уведомить админа %s о бэкапе: %s", admin_id, e)
+            return
+
+        try:
+            from bot.services.backup_crypto import encrypt_bytes, sha256_hex
+            encrypted = encrypt_bytes(archive_data, passphrase)
+        except Exception as e:
+            logger.error("Не удалось зашифровать архив бэкапа: %s", e, exc_info=True)
+            return
+
+        filename = f"backup_{today}.zip.enc"
         caption = build_backup_caption(today, panel_backups.warnings)
-        
+        caption += (
+            "\n\n🔐 <b>Архив зашифрован</b> (AES-256-GCM, PBKDF2). "
+            "Пароль — <code>BACKUP_ARCHIVE_PASSPHRASE</code> из secrets.env. "
+            f"SHA-256: <code>{sha256_hex(encrypted)}</code>"
+        )
+
         # Sent to admins
         home_kb = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="🈴 На главную", callback_data="start")]
@@ -532,7 +569,7 @@ async def send_backup_archive(bot: Bot) -> None:
             try:
                 await bot.send_document(
                     chat_id=admin_id,
-                    document=BufferedInputFile(archive_data, filename=filename),
+                    document=BufferedInputFile(encrypted, filename=filename),
                     caption=caption,
                     parse_mode="HTML",
                     reply_markup=home_kb
@@ -541,7 +578,7 @@ async def send_backup_archive(bot: Bot) -> None:
             except Exception as e:
                 logger.warning(f"Не удалось отправить бэкап админу {admin_id}: {e}")
         
-        logger.info(f"✅ Бэкап отправлен ({len(archive_data)} байт)")
+        logger.info(f"✅ Зашифрованный бэкап отправлен ({len(encrypted)} байт)")
         
     except Exception as e:
         logger.error(f"Ошибка при отправке бэкапа: {e}")

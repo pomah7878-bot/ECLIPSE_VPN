@@ -79,5 +79,58 @@ class UserMergeTests(unittest.TestCase):
         self.assertIsNotNone(self.conn.execute("SELECT id FROM users WHERE id=2").fetchone())
 
 
+class SiteLinkSecurityTests(unittest.TestCase):
+    def setUp(self):
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        self.conn = sqlite3.connect(":memory:")
+        self.conn.row_factory = sqlite3.Row
+        self.conn.executescript("""
+            CREATE TABLE users (id INTEGER PRIMARY KEY, telegram_id INTEGER);
+            CREATE TABLE site_accounts (
+                id INTEGER PRIMARY KEY, telegram_id INTEGER, placeholder_user_id INTEGER
+            );
+            CREATE TABLE anonymous_purchases (id INTEGER PRIMARY KEY, site_account_id INTEGER);
+            CREATE TABLE vpn_keys (id INTEGER PRIMARY KEY, user_id INTEGER);
+        """)
+        self.conn.execute("INSERT INTO users (id, telegram_id) VALUES (1, 777)")
+        self.conn.execute("INSERT INTO site_accounts (id, telegram_id) VALUES (10, NULL)")
+        self.conn.execute("INSERT INTO site_accounts (id, telegram_id) VALUES (20, 777)")
+
+        @contextmanager
+        def fake_db():
+            yield self.conn
+            self.conn.commit()
+
+        self.patch = patch("database.db_accounts.get_db", fake_db)
+        self.patch.start()
+
+    def tearDown(self):
+        self.patch.stop()
+        self.conn.close()
+
+    def test_bearer_link_cannot_merge_another_account(self):
+        from database.db_accounts import link_oauth_to_site_account
+
+        self.assertFalse(link_oauth_to_site_account(10, 777, allow_merge=False))
+        self.assertIsNone(
+            self.conn.execute("SELECT telegram_id FROM site_accounts WHERE id=10").fetchone()[0]
+        )
+        self.assertIsNotNone(
+            self.conn.execute("SELECT id FROM site_accounts WHERE id=20").fetchone()
+        )
+
+    def test_explicit_confirmation_can_merge_own_account(self):
+        from database.db_accounts import link_oauth_to_site_account
+
+        self.assertTrue(link_oauth_to_site_account(10, 777, allow_merge=True))
+        self.assertEqual(
+            self.conn.execute("SELECT telegram_id FROM site_accounts WHERE id=10").fetchone()[0], 777
+        )
+        self.assertIsNone(
+            self.conn.execute("SELECT id FROM site_accounts WHERE id=20").fetchone()
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

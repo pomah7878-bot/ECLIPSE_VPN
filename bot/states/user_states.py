@@ -33,3 +33,7 @@ class TrialPhoneVerification(StatesGroup):
 
 class PhoneLinking(StatesGroup):
     waiting_for_contact = State()
+
+
+class SiteLinkStates(StatesGroup):
+    confirm = State()

@@ -51,6 +51,10 @@ jobs:
         run: |
           python -m unittest tests.test_user_merge -v
 
+      - name: Backup encryption regression tests
+        run: |
+          python -m unittest tests.test_backup_crypto -v
+
       - name: Check for accidentally committed secrets
         run: |
           if find . -name "secrets.env" -not -name "*.example" | grep -q .; then
