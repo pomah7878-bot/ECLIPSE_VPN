@@ -2376,25 +2376,9 @@ class _PanelApiSubscriptionBody(Exception):
 
 
 async def _fetch_subscription_via_panel_api(src_key, sub_id: str):
-    """Получить ссылки подписки через API 3x-ui, а не через публичный порт.
-
-    Нужно, когда публичный subscription-порт закрыт файрволом для сервера бота,
-    но API-порт панели доступен.
-    """
-    try:
-        from bot.services.vpn_api import get_client
-        sid = int((src_key or {}).get("server_id") or 0)
-        panel_sub_id = str((src_key or {}).get("sub_id") or sub_id or "").strip()
-        if not sid or not panel_sub_id:
-            return None
-        client = await get_client(sid)
-        links = await client.get_subscription_link(panel_sub_id)
-        if not links:
-            return None
-        return links.encode("utf-8")
-    except Exception as e:
-        logger.debug("handle_happ_subscription: API subLinks не сработал (%s): %s", sub_id[:8], e)
-        return None
+    """Обёртка над тестируемым сервисом получения подписки через API панели."""
+    from bot.services.subscription_fetch import fetch_subscription_via_panel_api
+    return await fetch_subscription_via_panel_api(src_key, sub_id)
 
 
 async def handle_happ_subscription(request: web.Request) -> web.Response:
@@ -2531,10 +2515,8 @@ async def handle_happ_subscription(request: web.Request) -> web.Response:
                 # маршрутизация, настроенная во вкладке "Happ" в 3x-ui —
                 # это тоже отдельный заголовок, про который мы просто не
                 # знали и не копировали).
-                _skip = {'content-length', 'transfer-encoding', 'connection', 'date', 'server', 'content-encoding', 'content-disposition', 'content-range', 'accept-ranges'}
-                headers = CIMultiDict(
-                    (k, v) for k, v in upstream.headers.items() if k.lower() not in _skip
-                )
+                from bot.utils.subscription_upstream import filter_upstream_headers
+                headers = CIMultiDict(filter_upstream_headers(upstream.headers.items()))
         if upstream_status == 200 and body:
             # Панель ответила успешно — запоминаем на случай, если она
             # временно ляжет до следующего запроса (см. ниже).
