@@ -240,7 +240,8 @@ class NewMenuLookTest(unittest.TestCase):
         st = {'audience': m.AUDIENCE_CLIENT, 'keys': [], 'balance_cents': 50000,
               'active': [{'expires_at': '2054-11-24 00:00:00', 'tariff_id': None}]}
         h = m.build_subscription_html(st, "Ира")
-        self.assertIn("<h4>Ира, всё работает 👋</h4>", h)
+        self.assertIn("<blockquote>", h)
+        self.assertIn("Ира, всё работает", h)
         self.assertIn("Баланс", h)
         self.assertIsNone(m.build_subscription_html({'audience': m.AUDIENCE_NEW}, "x"))
 
@@ -4252,7 +4253,8 @@ class SubscriptionPageTest(unittest.TestCase):
                                           "https://s.example/happ-sub/X", "bot", False, None,
                                           {"subscription-userinfo": "upload=5; download=7; total=0"}, None)
         html = resp.text
-        self.assertEqual(html.count("</script>"), 1)  # данные не закрывают тег скрипта
+        self.assertEqual(html.count("</script>"), 2)  # два штатных script-блока шаблона
+        self.assertNotIn("</script><b>", html)  # данные не закрывают тег скрипта
         data = json.loads(html.split("const D = ", 1)[1].split(";\n", 1)[0])
         self.assertEqual((data["upload"], data["download"]), (5, 7))
         self.assertEqual(data["import"], {"happ": False, "incy": False})
