@@ -2366,6 +2366,37 @@ class _upstream_session:
         return False
 
 
+
+class _PanelApiSubscriptionBody(Exception):
+    """Внутренний сигнал: тело подписки уже получено через API панели."""
+
+    def __init__(self, body: bytes):
+        super().__init__("panel api subscription")
+        self.body = body
+
+
+async def _fetch_subscription_via_panel_api(src_key, sub_id: str):
+    """Получить ссылки подписки через API 3x-ui, а не через публичный порт.
+
+    Нужно, когда публичный subscription-порт закрыт файрволом для сервера бота,
+    но API-порт панели доступен.
+    """
+    try:
+        from bot.services.vpn_api import get_client
+        sid = int((src_key or {}).get("server_id") or 0)
+        panel_sub_id = str((src_key or {}).get("sub_id") or sub_id or "").strip()
+        if not sid or not panel_sub_id:
+            return None
+        client = await get_client(sid)
+        links = await client.get_subscription_link(panel_sub_id)
+        if not links:
+            return None
+        return links.encode("utf-8")
+    except Exception as e:
+        logger.debug("handle_happ_subscription: API subLinks не сработал (%s): %s", sub_id[:8], e)
+        return None
+
+
 async def handle_happ_subscription(request: web.Request) -> web.Response:
     """GET /happ-sub/{sub_id} — прокси-обёртка над реальной подпиской,
     отдаваемой панелью 3x-ui, добавляющая заголовки, которые понимает
@@ -2427,14 +2458,20 @@ async def handle_happ_subscription(request: web.Request) -> web.Response:
     if _blocked_resp is not None:
         return _blocked_resp
 
-    from bot.services import failover as _failover
-    src_key = await _failover.source_key(key)  # узел заблокирован: подписка с резервного сервера
-    raw_url = await get_subscription_url_for_key(src_key)
-    if not raw_url:
-        return web.Response(status=502, text="Subscription temporarily unavailable")
-
     import aiohttp as _aiohttp
     from multidict import CIMultiDict
+
+    from bot.services import failover as _failover
+    src_key = await _failover.source_key(key)  # узел заблокирован: подписка с резервного сервера
+
+    # Сначала API панели: публичный subscription-порт может быть закрыт
+    # файрволом для сервера бота, хотя API-порт доступен.
+    _api_body = await _fetch_subscription_via_panel_api(src_key, sub_id)
+    raw_url = None
+    if not _api_body:
+        raw_url = await get_subscription_url_for_key(src_key)
+        if not raw_url:
+            return web.Response(status=502, text="Subscription temporarily unavailable")
     # Пробрасываем HWID-идентифицирующие заголовки от РЕАЛЬНОГО клиента
     # (Happ, INCY, v2rayTUN и т.п.) панели — без этого панель в режиме
     # HWID-ограничения не может опознать устройство и отдаёт пустое тело
@@ -2478,6 +2515,8 @@ async def handle_happ_subscription(request: web.Request) -> web.Response:
         )
     served_from_cache = False
     try:
+        if _api_body:
+            raise _PanelApiSubscriptionBody(_api_body)
         async with _upstream_session() as session:
             async with session.get(
                 raw_url, timeout=_aiohttp.ClientTimeout(total=10), headers=forward_headers
@@ -2492,7 +2531,7 @@ async def handle_happ_subscription(request: web.Request) -> web.Response:
                 # маршрутизация, настроенная во вкладке "Happ" в 3x-ui —
                 # это тоже отдельный заголовок, про который мы просто не
                 # знали и не копировали).
-                _skip = {'content-length', 'transfer-encoding', 'connection', 'date', 'server'}
+                _skip = {'content-length', 'transfer-encoding', 'connection', 'date', 'server', 'content-encoding', 'content-disposition', 'content-range', 'accept-ranges'}
                 headers = CIMultiDict(
                     (k, v) for k, v in upstream.headers.items() if k.lower() not in _skip
                 )
@@ -2502,6 +2541,16 @@ async def handle_happ_subscription(request: web.Request) -> web.Response:
             _HAPP_SUB_CACHE[sub_id] = (body, dict(headers))
             while len(_HAPP_SUB_CACHE) > 5000:  # самые старые уходят первыми (порядок вставки)
                 _HAPP_SUB_CACHE.pop(next(iter(_HAPP_SUB_CACHE)))
+    except _PanelApiSubscriptionBody as _api_exc:
+        body = _api_exc.body
+        headers = CIMultiDict()
+        upstream_status = 200
+        served_from_cache = False
+        _HAPP_SUB_CACHE[sub_id] = (body, {})
+        logger.info(
+            "handle_happ_subscription: подписка получена через API панели "
+            "(sub_id=%s..., bytes=%s)", sub_id[:8], len(body),
+        )
     except Exception as e:
         cached = _HAPP_SUB_CACHE.get(sub_id)
         if cached:
