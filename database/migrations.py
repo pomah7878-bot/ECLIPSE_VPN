@@ -34,7 +34,7 @@ def _add_column(conn: sqlite3.Connection, table: str, column_def: str) -> None:
 INITIAL_VERSION = 73
 
 # Current version of the database schema (incremented when new migrations are added)
-LATEST_VERSION = 182
+LATEST_VERSION = 181
 
 DEFAULT_BROADCAST_STYLE_PROFILE = {
     "schema_version": 1,
@@ -4417,16 +4417,6 @@ def migration_181(conn: sqlite3.Connection) -> None:
     logger.info("Migration v181 applied: account_avatars table ready")
 
 
-def migration_182(conn: sqlite3.Connection) -> None:
-    """Раздел «Маркетплейсы»: товары, связи с площадками, профили этикеток,
-    исходные документы и очередь задач. Таблицы отдельные, к VPN-данным
-    не обращаются, поэтому миграция безопасна для существующих установок."""
-    from database.db_marketplaces import create_marketplace_tables
-
-    create_marketplace_tables(conn)
-    logger.info("Migration v182 applied: таблицы маркетплейсов готовы")
-
-
 MIGRATIONS = {
     74: migration_74,
     75: migration_75,
@@ -4535,7 +4525,6 @@ MIGRATIONS = {
     179: migration_179,
     180: migration_180,
     181: migration_181,
-    182: migration_182,
 }
 
 
