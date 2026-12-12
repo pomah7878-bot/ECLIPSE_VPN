@@ -6,6 +6,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
 from bot.utils.page_flow import build_page_flow_context
+from bot.utils.ru_format import days_ru
 from bot.utils.page_renderer import render_page
 from bot.utils.text import escape_html, safe_edit_or_send
 from bot.utils.callbacks import safe_answer_callback
@@ -502,7 +503,7 @@ def build_qr_payment_page_context(
         'payment_tariff_html': tariff_name,
         'payment_amount_text': price_str,
         'payment_term_label': 'Продление' if key_name else 'Срок',
-        'payment_term_text': f'+{days} дней' if key_name else f'{days} дней',
+        'payment_term_text': f'+{days_ru(days)}' if key_name else days_ru(days),
         'payment_url': str(qr_url),
         'payment_link_html': payment_link,
         'payment_instruction_html': instruction_html,

@@ -999,10 +999,10 @@ async def license_create_cmd(message: Message):
         return
     from database.db_licenses import create_partner_license
     license_key = create_partner_license(partner_name, tier, duration_days)
-    duration_text = f"{duration_days} дней" if duration_days else "бессрочно"
+    duration_text = days_ru(duration_days) if duration_days else "бессрочно"
     await message.answer(
         f"✅ <b>Лицензия создана</b>\n\n"
-        f"Партнёр: {partner_name}\n"
+        f"Партнёр: {escape_html(partner_name)}\n"
         f"Тариф: {tier}\n"
         f"Срок: {duration_text}\n\n"
         f"Ключ (отправь партнёру для вставки в его secrets.env как LICENSE_KEY):\n"
@@ -1116,7 +1116,7 @@ async def license_tariff_create_cmd(message: Message):
         return
     from database.db_licenses import create_license_tariff
     tariff_id = create_license_tariff(name, tier, price_rub, duration_days)
-    duration_text = f"{duration_days} дней" if duration_days else "бессрочно"
+    duration_text = days_ru(duration_days) if duration_days else "бессрочно"
     await message.answer(
         f"✅ <b>Тариф на лицензию создан</b> (id={tariff_id})\n\n"
         f"Название: {name}\n"
@@ -1170,7 +1170,7 @@ async def license_status_cmd(message: Message):
     await message.answer(
         f"🔑 <b>Статус лицензии</b>\n\n"
         f"Ключ: <code>{license_key}</code>\n"
-        f"Партнёр: {partner_name}\n"
+        f"Партнёр: {escape_html(partner_name)}\n"
         f"Тариф: <b>{tier}</b>\n"
         f"Действует до: {expires_at}\n"
         f"Последняя проверка: {checked_at}",

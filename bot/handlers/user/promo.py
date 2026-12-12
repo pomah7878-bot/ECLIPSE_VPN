@@ -52,10 +52,10 @@ def _promo_return_kb(key_id: int | None = None) -> InlineKeyboardMarkup:
 def _promo_cancel_kb(key_id: int | None = None) -> InlineKeyboardMarkup:
     callback = f"key_renew:{key_id}" if key_id else "buy_key"
     return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="⬅️ Назад", callback_data=callback)],
-            [InlineKeyboardButton(text="🈴 На главную", callback_data="start")],
-        ]
+        inline_keyboard=[[
+            InlineKeyboardButton(text="⬅️ Назад", callback_data=callback),
+            InlineKeyboardButton(text="🈴 На главную", callback_data="start"),
+        ]]
     )
 
 
