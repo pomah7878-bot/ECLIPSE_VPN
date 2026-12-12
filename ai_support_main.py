@@ -1,7 +1,7 @@
 """
 Микросервис AI-консультанта для Telegram-бота VPN-сервиса.
 Запуск: uvicorn ai_support_main:app --host 127.0.0.1 --port 8086
-Переменные: GROQ_API_KEY, SUPPORT_API_TOKEN, BOT_DB_PATH
+Переменные: GROQ_API_KEY, GEMINI_API_KEY, NVIDIA_API_KEY, SUPPORT_API_TOKEN, BOT_DB_PATH
 """
 
 import os
@@ -329,6 +329,36 @@ _RESERVE_MODEL_SAFEGUARD = "openai/gpt-oss-safeguard-20b"
 _GEMINI_MODEL = "gemini-flash-latest"
 
 
+def _resolve_nvidia_api_key() -> str:
+    """Ключ NVIDIA NIM (дополнительный лейн, бесплатный эндпоинт
+    build.nvidia.com): приоритет у значения из админ-панели (общая БД),
+    иначе — переменная окружения NVIDIA_API_KEY. Применяется после
+    перезапуска сервиса (systemctl restart eclipse-ai)."""
+    try:
+        from database.requests import get_effective_nvidia_api_key
+        db_key = get_effective_nvidia_api_key()
+        if db_key:
+            return db_key
+    except Exception as e:
+        logger.warning(f"Не удалось прочитать NVIDIA_API_KEY из БД, использую окружение: {e}")
+    return os.environ.get("NVIDIA_API_KEY", "")
+
+
+# Третий провайдер: NVIDIA NIM — бесплатный OpenAI-совместимый эндпоинт
+# (ключ выдаётся на build.nvidia.com без карты, общий лимит ~40 запросов/мин).
+# Модель вынесена в переменную NVIDIA_MODEL, чтобы менять её без правки кода:
+# по умолчанию — Nemotron 3 Ultra 550B A55B (флагман семейства, 1M контекста,
+# инструменты). Если ключа нет, клиент не создаётся: AsyncOpenAI с пустым
+# ключом падает при импорте, а не отдаёт «просто 401».
+NVIDIA_API_BASE = "https://integrate.api.nvidia.com/v1"
+NVIDIA_MODEL = os.environ.get("NVIDIA_MODEL", "nvidia/nemotron-3-ultra-550b-a55b")
+_nvidia_api_key = _resolve_nvidia_api_key()
+nvidia_client = (
+    AsyncOpenAI(api_key=_nvidia_api_key, base_url=NVIDIA_API_BASE, max_retries=0)
+    if _nvidia_api_key else None
+)
+
+
 class ModelSpec:
     """Одно звено цепочки: провайдер, клиент, ID модели у провайдера и ключ
     кулдауна. Ключ включает провайдера, поэтому одинаковые по смыслу модели
@@ -345,13 +375,29 @@ class ModelSpec:
 # Порядок = приоритет фейловера. Groq несёт основную нагрузку; Gemini —
 # последним звеном, включается только когда все Groq-модели на кулдауне
 # (у Gemini свои дневные лимиты, бережём их на случай реального сбоя Groq).
-MODEL_CHAIN = (
-    ModelSpec("groq", client, MODEL_NAME, "groq:gpt-oss-120b"),
-    ModelSpec("groq", client, SECONDARY_MODEL_NAME, "groq:qwen"),
-    ModelSpec("groq", client, FALLBACK_MODEL_NAME, "groq:gpt-oss-20b"),
-    ModelSpec("groq", client, _RESERVE_MODEL_SAFEGUARD, "groq:safeguard"),
-    ModelSpec("gemini", gemini_client, _GEMINI_MODEL, "gemini:flash-latest"),
-)
+def _build_model_chain(nvidia=None):
+    """Собирает цепочку фейловера. NVIDIA подключается только при наличии
+    клиента (то есть сохранённого ключа) и стоит ПОСЛЕДНЕЙ: Groq и Gemini уже
+    обкатаны в бою, а бесплатный NIM-эндпоинт общий на всех и с общим лимитом
+    запросов — его задача подхватить запрос, когда основные лейны недоступны."""
+    chain = (
+        ModelSpec("groq", client, MODEL_NAME, "groq:gpt-oss-120b"),
+        ModelSpec("groq", client, SECONDARY_MODEL_NAME, "groq:qwen"),
+        ModelSpec("groq", client, FALLBACK_MODEL_NAME, "groq:gpt-oss-20b"),
+        ModelSpec("groq", client, _RESERVE_MODEL_SAFEGUARD, "groq:safeguard"),
+        ModelSpec("gemini", gemini_client, _GEMINI_MODEL, "gemini:flash-latest"),
+    )
+    if nvidia is not None:
+        chain += (
+            ModelSpec(
+                "nvidia", nvidia, NVIDIA_MODEL,
+                f"nvidia:{NVIDIA_MODEL.rsplit('/', 1)[-1]}",
+            ),
+        )
+    return chain
+
+
+MODEL_CHAIN = _build_model_chain(nvidia_client)
 
 
 _RETRY_AFTER_RE = re.compile(r"try again in (?:(\d+)h)?(?:(\d+)m)?([\d.]+)s")
@@ -408,6 +454,11 @@ async def _call_model(spec, messages, **kwargs):
         # Gemini: reasoning_effort="none" гасит thinking (иначе пустой ответ);
         # Groq-специфичный include_reasoning тут отклоняется (400), не шлём.
         extra_body.setdefault("reasoning_effort", "none")
+    elif spec.provider == "nvidia":
+        # NVIDIA NIM: reasoning приходит отдельным полем reasoning_content и в
+        # content не попадает, поэтому ничего не гасим. Своих extra_body-полей
+        # не шлём: лишние ключи NIM отклоняет как 422.
+        pass
     elif "gpt-oss" in model:
         extra_body.setdefault("include_reasoning", False)
     elif "qwen" in model:

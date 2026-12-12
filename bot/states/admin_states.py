@@ -55,6 +55,7 @@ class AdminStates(StatesGroup):
     edit_zvonok_proxy_url = State()      # Ввод HTTP-прокси для Zvonok (обход гео-редиректа)
     edit_groq_key = State()              # Ввод ключа Groq (AI)
     edit_gemini_key = State()            # Ввод ключа Gemini (AI, резервный лейн)
+    edit_nvidia_key = State()            # Ввод ключа NVIDIA NIM (AI, дополнительный лейн)
     edit_brand_name = State()            # Ввод названия бренда (для текстов AI)
     edit_own_app_name = State()          # Ввод названия собственного приложения
     edit_own_app_url = State()           # Ввод ссылки на собственное приложение

@@ -16,6 +16,7 @@ from database.requests import (
     get_effective_webapp_url, set_webapp_url,
     get_effective_groq_api_key, set_groq_api_key,
     get_effective_gemini_api_key, set_gemini_api_key,
+    get_effective_nvidia_api_key, set_nvidia_api_key,
     get_effective_tavily_api_key, set_tavily_api_key,
     get_effective_oauth_credentials, set_oauth_credentials,
     get_effective_brand_name, set_brand_name,
@@ -229,7 +230,7 @@ async def show_integrations_apikeys_menu(callback: CallbackQuery):
         return
     from bot.services.license import is_feature_available
     if not is_feature_available("ai_assistant"):
-        # Все ключи в этом разделе (Groq, Gemini, Tavily) обслуживают
+        # Все ключи в этом разделе (Groq, Gemini, NVIDIA, Tavily) обслуживают
         # именно AI-помощника — без него они бесполезны, поэтому раздел
         # гейтится той же функцией, а не заводится отдельной.
         await callback.answer("Эта функция доступна на вашем тарифе", show_alert=True)
@@ -1843,6 +1844,54 @@ async def edit_gemini_key_save(message: Message, state: FSMContext):
         pass
 
     set_gemini_api_key(value)
+    await state.set_state(AdminStates.integrations_menu)
+    await message.answer(
+        f"✅ Ключ сохранён: <code>{_mask_secret(value)}</code>\n\n"
+        "⚠️ Не забудьте: <code>systemctl restart eclipse-ai</code>",
+        parse_mode="HTML", reply_markup=integrations_menu_kb(),
+    )
+
+
+# ============================================================
+# Ключ AI (NVIDIA NIM) — дополнительный лейн
+# ============================================================
+
+@router.callback_query(F.data == "admin_edit_nvidia_key")
+async def edit_nvidia_key_start(callback: CallbackQuery, state: FSMContext):
+    if not is_admin(callback.from_user.id):
+        await callback.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+
+    await state.set_state(AdminStates.edit_nvidia_key)
+    current = get_effective_nvidia_api_key()
+    await safe_edit_or_send(
+        callback.message,
+        f"🟢 <b>Ключ AI (NVIDIA NIM)</b>\n\nТекущий: <code>{_mask_secret(current)}</code>\n\n"
+        "Дополнительный лейн — включается, когда недоступны модели Groq и Gemini. "
+        "Модель: <code>Nemotron 3 Ultra 550B</code> (nvidia/nemotron-3-ultra-550b-a55b). "
+        "Бесплатный ключ без карты: build.nvidia.com → API Keys (лимит ~40 запросов в минуту), затем отправьте его сюда.\n\n"
+        "⚠️ После сохранения перезапустите AI-сервис на сервере: <code>systemctl restart eclipse-ai</code>",
+        reply_markup=integrations_edit_cancel_kb('admin_integrations_apikeys'),
+    )
+    await callback.answer()
+
+
+@router.message(AdminStates.edit_nvidia_key)
+async def edit_nvidia_key_save(message: Message, state: FSMContext):
+    if not is_admin(message.from_user.id):
+        return
+
+    value = get_message_text_for_storage(message, "plain").strip()
+    if len(value) < 10:
+        await safe_edit_or_send(message, "❌ Слишком короткое значение. Проверьте, что скопировали ключ целиком.")
+        return
+
+    try:
+        await message.delete()
+    except Exception:
+        pass
+
+    set_nvidia_api_key(value)
     await state.set_state(AdminStates.integrations_menu)
     await message.answer(
         f"✅ Ключ сохранён: <code>{_mask_secret(value)}</code>\n\n"
