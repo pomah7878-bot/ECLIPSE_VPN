@@ -35,10 +35,44 @@ STATUS_EMOJI = frozenset("🟢🔴⚪🟡🔵🟠🟣⚫✅❌⛔⚠🚧🔘🔕
 # Эмодзи, с которых начинаются кнопки меню: по ним считается, насколько набор подходит
 MENU_EMOJI = "⬅ 🈴 🏠 ↩ ➡ 🔑 🔄 🎁 💳 💰 📅 ⌛ ⚡ 🔗 👤 👥 🔐 🆔 📋 📊 📂 📦 📝 📱 💬 📢 🌐 ⚙ 🔍 🧾 ⭐ ➕ ➖ ✏ 🗑 📥 🧹 🚫 📡 🛰 🖥 🧩 🗺 🩺 🧪".split()
 
+# Семантические замены: наборы редко содержат все эмодзи бота (например, «🈴»
+# есть не везде, а «🏠» почти всегда). Если точного эмодзи в наборе нет —
+# берём ближайший по смыслу, чтобы кнопка не выпадала из общего стиля.
+ALIASES = {
+    "🈴": ("🏠",),
+    "↩": ("⬅",),
+    "⌛": ("⏳",),
+    "🔗": ("🌐",),
+    "🔐": ("🔑",),
+    "🆔": ("🪪",),
+    "📋": ("🧾",),
+    "📦": ("📥",),
+    "📝": ("✏",),
+    "🧹": ("🗑",),
+    "🚫": ("✖",),
+    "📡": ("🖥",),
+    "🛰": ("🌐",),
+    "🧩": ("🛠",),
+    "🗺": ("🌍",),
+    "🩺": ("📊",),
+    "🧪": ("🔍",),
+}
+
+
+def resolve_icon(emoji: str, mapping: Dict[str, str]) -> Optional[str]:
+    """Иконка для эмодзи: точное совпадение, затем алиас, затем None."""
+    key = (emoji or "").replace(_VS16, "")
+    if key in mapping:
+        return mapping[key]
+    for alias in ALIASES.get(key, ()):  # type: ignore[arg-type]
+        if alias in mapping:
+            return mapping[alias]
+    return None
+
 
 def coverage(mapping: Dict[str, str]) -> Tuple[int, list]:
-    """(сколько эмодзи меню есть в наборе, чего не хватает)"""
-    missing = [e for e in MENU_EMOJI if e not in mapping]
+    """(сколько эмодзи меню покрыто — с учётом алиасов, чего не хватает)"""
+    missing = [e for e in MENU_EMOJI if resolve_icon(e, mapping) is None]
     return len(MENU_EMOJI) - len(missing), missing
 
 
@@ -159,7 +193,7 @@ def style_button(btn: InlineKeyboardButton, mapping: Dict[str, str]) -> InlineKe
     key, rest = split_leading_emoji(btn.text or "")
     if not key or not rest or key in STATUS_EMOJI:
         return btn
-    icon = mapping.get(key)
+    icon = resolve_icon(key, mapping)
     if not icon:
         return btn
     return btn.model_copy(update={"text": rest, "icon_custom_emoji_id": icon})

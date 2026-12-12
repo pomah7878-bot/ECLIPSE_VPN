@@ -71,6 +71,29 @@ class StyleTest(unittest.TestCase):
         self.assertEqual(bi.build_map(stickers), {"⬅": "1", "🔑": "4"})
 
 
+class AliasTest(unittest.TestCase):
+    def test_home_uses_house_icon(self):
+        """Набор без «🈴» должен отдавать иконку дома через алиас «🏠»."""
+        btn = InlineKeyboardButton(text="🈴 На главную", callback_data="start")
+        styled = bi.style_button(btn, {"🏠": "777"})
+        self.assertEqual(styled.text, "На главную")
+        self.assertEqual(styled.icon_custom_emoji_id, "777")
+
+    def test_exact_match_wins_over_alias(self):
+        self.assertEqual(bi.resolve_icon("🈴", {"🈴": "1", "🏠": "2"}), "1")
+
+    def test_alias_chain_not_required(self):
+        self.assertIsNone(bi.resolve_icon("➡", {"🏠": "1"}))
+
+    def test_coverage_counts_aliases(self):
+        have, missing = bi.coverage({"🏠": "1", "⬅": "2"})
+        self.assertGreaterEqual(have, 2)
+        self.assertNotIn("🈴", missing)
+        self.assertNotIn("⬅", missing)
+        # ➡ в наборе и в алиасах отсутствует — остаётся в списке нехватки
+        self.assertIn("➡", missing)
+
+
 class FakeMethod:
     def __init__(self, reply_markup):
         self.reply_markup = reply_markup
