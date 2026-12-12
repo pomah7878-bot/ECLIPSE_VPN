@@ -6,6 +6,7 @@ Inline keyboards for ordinary users.
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from bot.services.stars_pricing import effective_price_stars as _eps, auto_enabled as _stars_auto
+from bot.utils.ru_format import format_rub
 
 
 def language_choice_kb() -> InlineKeyboardMarkup:
@@ -132,7 +133,7 @@ def month_price_hint(tariff: dict) -> str:
         return ''
     if days < 60 or price <= 0:
         return ''
-    return f" · ≈{round(price * 30 / days)} ₽/мес"
+    return f" · ≈{format_rub(round(price * 30 / days))}/мес"
 
 
 def tariff_select_kb(tariffs: list, back_callback: str = "buy_key", order_id: str = None, is_cards: bool = False, is_crypto: bool = False, is_balance: bool = False, is_qr: bool = False, groups_data: list = None, is_demo: bool = False, is_wata: bool = False, is_platega: bool = False, is_cardlink: bool = False) -> InlineKeyboardMarkup:
@@ -167,21 +168,21 @@ def tariff_select_kb(tariffs: list, back_callback: str = "buy_key", order_id: st
                 price_rub = tariff.get('price_rub')
                 if price_rub is None or price_rub <= 1:
                     continue
-                price_display = f"{price_rub} ₽"
+                price_display = _format_rub_button_price(price_rub)
                 prefix = "cards_pay"
                 emoji = ''
             elif is_demo:
                 price_rub = tariff.get('price_rub')
                 if price_rub is None or price_rub <= 1:
                     continue
-                price_display = f"{price_rub} ₽"
+                price_display = _format_rub_button_price(price_rub)
                 prefix = "demo_pay"
                 emoji = '🏦'
             elif is_qr:
                 price_rub = tariff.get('price_rub')
                 if price_rub is None or price_rub <= 0:
                     continue
-                price_display = f"{price_rub} ₽"
+                price_display = _format_rub_button_price(price_rub)
                 prefix = "qr_pay"
                 emoji = ''
             elif is_wata:
@@ -189,7 +190,7 @@ def tariff_select_kb(tariffs: list, back_callback: str = "buy_key", order_id: st
                 # WATA minimum 10 ₽
                 if price_rub is None or price_rub < 10:
                     continue
-                price_display = f"{price_rub} ₽"
+                price_display = _format_rub_button_price(price_rub)
                 prefix = "wata_pay"
                 emoji = '🌊'
             elif is_platega:
@@ -197,7 +198,7 @@ def tariff_select_kb(tariffs: list, back_callback: str = "buy_key", order_id: st
                 # Platega minimum 10 ₽
                 if price_rub is None or price_rub < 10:
                     continue
-                price_display = f"{price_rub} ₽"
+                price_display = _format_rub_button_price(price_rub)
                 prefix = "platega_pay"
                 emoji = '💸'
             elif is_cardlink:
@@ -205,14 +206,14 @@ def tariff_select_kb(tariffs: list, back_callback: str = "buy_key", order_id: st
                 # Cardlink minimum 10 ₽
                 if price_rub is None or price_rub < 10:
                     continue
-                price_display = f"{price_rub} ₽"
+                price_display = _format_rub_button_price(price_rub)
                 prefix = "cardlink_pay"
                 emoji = '🔗'
             elif is_balance:
                 price_rub = tariff.get('price_rub')
                 if price_rub is None or price_rub <= 1:
                     continue
-                price_display = f"{price_rub} ₽"
+                price_display = _format_rub_button_price(price_rub)
                 prefix = "balance_pay"
                 emoji = '💎'
             else:
@@ -315,49 +316,49 @@ def renew_tariff_select_kb(tariffs: list, key_id: int, order_id: str = None, is_
             price_rub = tariff.get('price_rub')
             if price_rub is None or price_rub <= 1:
                 continue
-            price_display = f"{price_rub} ₽"
+            price_display = _format_rub_button_price(price_rub)
             prefix = "renew_pay_cards"
             emoji = ''
         elif is_qr:
             price_rub = tariff.get('price_rub')
             if price_rub is None or price_rub <= 0:
                 continue
-            price_display = f"{price_rub} ₽"
+            price_display = _format_rub_button_price(price_rub)
             prefix = "renew_pay_qr"
             emoji = ''
         elif is_wata:
             price_rub = tariff.get('price_rub')
             if price_rub is None or price_rub < 10:
                 continue
-            price_display = f"{price_rub} ₽"
+            price_display = _format_rub_button_price(price_rub)
             prefix = "renew_pay_wata"
             emoji = '🌊'
         elif is_platega:
             price_rub = tariff.get('price_rub')
             if price_rub is None or price_rub < 10:
                 continue
-            price_display = f"{price_rub} ₽"
+            price_display = _format_rub_button_price(price_rub)
             prefix = "renew_pay_platega"
             emoji = '💸'
         elif is_cardlink:
             price_rub = tariff.get('price_rub')
             if price_rub is None or price_rub < 10:
                 continue
-            price_display = f"{price_rub} ₽"
+            price_display = _format_rub_button_price(price_rub)
             prefix = "renew_pay_cardlink"
             emoji = '🔗'
         elif is_demo:
             price_rub = tariff.get('price_rub')
             if price_rub is None or price_rub <= 1:
                 continue
-            price_display = f"{price_rub} ₽"
+            price_display = _format_rub_button_price(price_rub)
             prefix = "renew_demo_pay"
             emoji = '🏦'
         elif is_balance:
             price_rub = tariff.get('price_rub')
             if price_rub is None or price_rub <= 1:
                 continue
-            price_display = f"{price_rub} ₽"
+            price_display = _format_rub_button_price(price_rub)
             prefix = "balance_pay"
             emoji = '💎'
         else:
@@ -457,9 +458,8 @@ def custom_payment_renew_tariff_select_kb(
 
 
 def _format_rub_button_price(price_rub: float) -> str:
-    if float(price_rub).is_integer():
-        return f"{int(price_rub)} ₽"
-    return f"{price_rub:g} ₽".replace('.', ',')
+    """Сумма в кнопке: разряды через format_rub, без «199.0 ₽»."""
+    return format_rub(price_rub)
 
 
 def replace_server_list_kb(servers: list, key_id: int) -> InlineKeyboardMarkup:
