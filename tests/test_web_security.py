@@ -18,12 +18,14 @@ async def _ok_handler(request):
 
 
 class CsrfMiddlewareTest(unittest.IsolatedAsyncioTestCase):
-    async def _call(self, method, cookie=None, origin=None):
+    async def _call(self, method, cookie=None, origin=None, extra_headers=None):
         headers = {}
         if cookie:
             headers["Cookie"] = f"site_session={cookie}"
         if origin:
             headers["Origin"] = origin
+        if extra_headers:
+            headers.update(extra_headers)
         req = make_mocked_request(method, "/api/public/account/profile", headers=headers)
         with mock.patch.object(srv, "_build_cors_allowed", return_value=("https://example.com",)):
             return await srv.csrf_middleware(req, _ok_handler)
@@ -39,6 +41,13 @@ class CsrfMiddlewareTest(unittest.IsolatedAsyncioTestCase):
     async def test_post_without_origin_blocked_for_cookie(self):
         resp = await self._call("POST", cookie="abc")
         self.assertEqual(resp.status, 403)
+
+    async def test_post_without_origin_allowed_for_native_client(self):
+        """Windows/Android/TV шлют cookie, но не шлют Origin — их не блокируем."""
+        resp = await self._call(
+            "POST", cookie="abc", extra_headers={"X-Eclipse-App": "1"}
+        )
+        self.assertEqual(resp.status, 200)
 
     async def test_post_without_session_cookie_allowed(self):
         """Mini App и приложение работают без cookie — их не трогаем."""
@@ -85,11 +94,14 @@ class AppTrustTest(unittest.TestCase):
             {"X-Eclipse-App": "1"},
         ))
 
-    def test_no_secret_needs_compat_flag(self):
-        """Без секрета заголовок может подставить кто угодно — нужен явный режим."""
-        self.assertFalse(self._trusted({}, {"X-Eclipse-App": "1"}))
-        self.assertTrue(self._trusted(
-            {"app_client_secret_compat": "1"}, {"X-Eclipse-App": "1"}
+    def test_no_secret_trusted_by_default(self):
+        """Без секрета клиенты работают по одному заголовку — иначе ломается триал."""
+        self.assertTrue(self._trusted({}, {"X-Eclipse-App": "1"}))
+
+    def test_no_secret_can_be_locked_down(self):
+        """Админ может явно запретить доверие без секрета: compat=0."""
+        self.assertFalse(self._trusted(
+            {"app_client_secret_compat": "0"}, {"X-Eclipse-App": "1"}
         ))
 
 
