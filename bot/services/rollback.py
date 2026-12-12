@@ -164,6 +164,22 @@ def restore_db(backup_id: str) -> Tuple[bool, str]:
         if not ok:
             os.unlink(tmp)
             return False, f"Копия не подходит: {why}"
+        # Бот работает и держит открытые соединения с WAL. Если заменить файл
+        # сразу, часть записей останется в старом inode и потеряется. Поэтому
+        # фиксируем WAL, закрываем anchor и только потом подменяем файл.
+        try:
+            live_conn = db_connection.get_connection()
+            try:
+                live_conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            finally:
+                live_conn.close()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("restore_db: не удалось зафиксировать WAL: %s", e)
+        try:
+            db_connection._close_anchor()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("restore_db: не удалось закрыть anchor: %s", e)
+
         for suffix in ("-wal", "-shm"):
             if os.path.exists(live + suffix):
                 os.unlink(live + suffix)

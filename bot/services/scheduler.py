@@ -398,13 +398,21 @@ async def save_local_backup(
         if panel_backups is None:
             panel_backups = await collect_panel_database_backups()
 
-        os.makedirs(day_dir, exist_ok=True)
+        os.makedirs(day_dir, exist_ok=True, mode=0o700)
+        try:
+            os.chmod(day_dir, 0o700)  # копии содержат секреты панелей
+        except OSError:
+            pass
         
         # Saving the bot database
         bot_db_path = os.path.abspath(BOT_DB_PATH)
         if os.path.exists(bot_db_path):
             dest = os.path.join(day_dir, 'vpn_bot.db')
             backup_bot_database_to(dest)
+            try:
+                os.chmod(dest, 0o600)  # только владелец: внутри пароли панелей
+            except OSError:
+                pass
             logger.info(f"Локальный бэкап: vpn_bot.db ({os.path.getsize(dest)} байт)")
         else:
             logger.warning(f"База данных бота не найдена: {bot_db_path}")
@@ -1039,13 +1047,17 @@ async def _run_daily_step(name: str, coro, key: Optional[str] = None) -> None:
     if key and key in _daily_state()["steps"]:
         coro.close()
         return
+    failed = False
     try:
         await coro
     except asyncio.CancelledError:
         raise
     except Exception as e:
+        failed = True
         logger.error(f"Ошибка шага ежедневных задач «{name}»: {e}", exc_info=True)
-    if key:
+    if key and not failed:
+        # Упавший шаг НЕ помечаем выполненным: иначе бэкап или уведомления
+        # молча пропускались бы до следующего дня и не догонялись при рестарте.
         _daily_mark(key)
 
 
