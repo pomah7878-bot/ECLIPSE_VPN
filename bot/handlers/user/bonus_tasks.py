@@ -121,9 +121,8 @@ def pending_badge() -> str:
 
 
 def _plural_days(n: int) -> str:
-    if 11 <= n % 100 <= 14:
-        return "дней"
-    return {1: "день", 2: "дня", 3: "дня", 4: "дня"}.get(n % 10, "дней")
+    from bot.utils.ru_format import plural_ru
+    return plural_ru(n, "день", "дня", "дней")
 
 
 def _days(n: int) -> str:

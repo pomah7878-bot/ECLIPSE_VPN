@@ -16,7 +16,6 @@ __all__ = [
     'USERS_FILTERS',
     'back_button',
     'home_button',
-    'cancel_button',
     'state_pair_buttons',
     'cancel_kb',
     'back_and_home_kb',

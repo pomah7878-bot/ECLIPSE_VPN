@@ -128,16 +128,6 @@ async def show_marketing_menu(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
 
 
-@router.callback_query(F.data == "admin_placeholder")
-async def admin_placeholder(callback: CallbackQuery):
-    """A placeholder for a temporarily empty button in the main menu."""
-    if not is_admin(callback.from_user.id):
-        await callback.answer()
-        return
-
-    await callback.answer("Скоро будет больше полезных функций ;)")
-
-
 # ============================================================================
 # READDRESSING TO SUBROOUTERS
 # ============================================================================

@@ -61,7 +61,10 @@ async def show_referral_leaderboard(callback: CallbackQuery):
     from aiogram.utils.keyboard import InlineKeyboardBuilder
     from aiogram.types import InlineKeyboardButton
     builder = InlineKeyboardBuilder()
-    builder.row(InlineKeyboardButton(text="⬅️ Назад", callback_data="referral_system"))
+    builder.row(
+        InlineKeyboardButton(text="⬅️ Назад", callback_data="referral_system"),
+        InlineKeyboardButton(text="🈴 На главную", callback_data="start"),
+    )
 
     from bot.utils.text import safe_edit_or_send
     await safe_edit_or_send(callback.message, "\n".join(lines), reply_markup=builder.as_markup())

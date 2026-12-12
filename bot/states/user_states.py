@@ -1,8 +1,5 @@
 from aiogram.fsm.state import State, StatesGroup
 
-class UserStates(StatesGroup):
-    # Example state
-    waiting_for_vpn_key = State()
 
 class SupportUserStates(StatesGroup):
     waiting_for_message = State()
@@ -28,8 +25,6 @@ class StartStates(StatesGroup):
 class GateSettings(StatesGroup):
     waiting_for_channel = State()
 
-class TrialPhoneVerification(StatesGroup):
-    waiting_for_contact = State()
 
 class PhoneLinking(StatesGroup):
     waiting_for_contact = State()
