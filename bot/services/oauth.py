@@ -114,7 +114,11 @@ async def exchange_code_for_user_info(provider: str, code: str, redirect_uri: st
         ) as resp:
             token_data = await resp.json(content_type=None)
             if resp.status != 200 or "access_token" not in token_data:
-                logger.error(f"OAuth {provider}: не удалось получить access_token: {token_data}")
+                logger.error(
+                    "OAuth %s: не удалось получить access_token (HTTP %s, error=%r)",
+                    provider, resp.status,
+                    token_data.get("error") if isinstance(token_data, dict) else None,
+                    )
                 raise RuntimeError(f"Не удалось авторизоваться через {provider}")
 
         access_token = token_data["access_token"]
@@ -132,7 +136,11 @@ async def exchange_code_for_user_info(provider: str, code: str, redirect_uri: st
         async with session.get(userinfo_url, headers=headers, timeout=aiohttp.ClientTimeout(total=15)) as resp:
             info = await resp.json(content_type=None)
             if resp.status != 200:
-                logger.error(f"OAuth {provider}: не удалось получить userinfo: {info}")
+                logger.error(
+                    "OAuth %s: не удалось получить userinfo (HTTP %s, error=%r)",
+                    provider, resp.status,
+                    info.get("error") if isinstance(info, dict) else None,
+                    )
                 raise RuntimeError(f"Не удалось получить данные профиля от {provider}")
 
     if provider == "google":
