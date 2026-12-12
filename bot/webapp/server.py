@@ -7239,6 +7239,12 @@ def create_web_app() -> web.Application:
     app.router.add_post("/api/rename", handle_rename)
     app.router.add_post("/api/delete", handle_delete)
     app.router.add_get("/api/referral", handle_referral)
+
+    # Раздел «Маркетплейсы»: маркировка товаров. Включается только на главной
+    # установке или по флагу MARKETPLACES_ENABLED, иначе отдаёт 404.
+    from bot.webapp.marketplaces import register_marketplace_routes
+
+    register_marketplace_routes(app)
     return app
 
 
