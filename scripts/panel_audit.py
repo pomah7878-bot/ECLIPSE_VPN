@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sqlite3
+import shlex
 import subprocess
 import sys
 
@@ -46,7 +47,9 @@ def warn(level, text):
 
 def sh(cmd, timeout=5):
     try:
-        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout).stdout.strip()
+        # shell=True нужен для пайпов в фиксированных диагностических командах;
+        # все подстановки переменных экранируются через shlex.quote.
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout).stdout.strip()  # nosec B602 - фиксированная команда, аргументы экранированы
     except Exception:
         return ""
 
@@ -247,7 +250,8 @@ def main():
     print("ufw:", (sh("ufw status | head -1") or "не установлен"))
     xp = sh("pidof xray-linux-amd64 | awk '{print $1}'")
     if xp:
-        print("лимит открытых файлов у xray:", sh("grep 'open files' /proc/%s/limits" % xp))
+        xp = (xp.strip().split() or [""])[0]
+    print("лимит открытых файлов у xray:", sh("grep 'open files' /proc/%s/limits" % shlex.quote(xp)))
     print("слушают порты (xray/x-ui):")
     print(clean(sh("ss -tlnpH 2>/dev/null | grep -E 'xray|x-ui' | awk '{print $4, $6}'") or "?"))
     if sh("timedatectl show -p NTPSynchronized --value") == "no":

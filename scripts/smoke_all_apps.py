@@ -9,6 +9,7 @@ import ssl
 import sqlite3
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -18,20 +19,34 @@ sys.path.insert(0, str(ROOT))
 from scripts.check_app_updates import check  # noqa: E402
 
 
+INSECURE = False
+
+
 def _urlopen(url: str, timeout: int = 12):
+    if urllib.parse.urlparse(str(url)).scheme not in ("http", "https"):
+        raise ValueError(f"разрешены только http/https: {url}")
     ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    if INSECURE:
+        # Только для стендов с самоподписанным сертификатом (флаг --insecure).
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
     req = urllib.request.Request(url, headers={"User-Agent": "ECLIPSE-smoke/1.0"})
-    return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+    return urllib.request.urlopen(req, timeout=timeout, context=ctx)  # nosec B310 - схема проверена в _urlopen
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base-url", default="https://eclipse.unlimited.bot.nu")
+    parser.add_argument("--base-url", default="https://example.com")
     parser.add_argument("--ai-url", default="http://127.0.0.1:8086/health")
     parser.add_argument("--sub-id", default="")
+    parser.add_argument(
+        "--insecure",
+        action="store_true",
+        help="не проверять TLS-сертификат (для стендов с самоподписанным сертификатом)",
+    )
     args = parser.parse_args()
+    global INSECURE
+    INSECURE = bool(args.insecure)
     base = args.base_url.rstrip("/")
     failures = []
 

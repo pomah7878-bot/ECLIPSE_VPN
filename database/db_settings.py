@@ -1221,9 +1221,9 @@ def _live_setting_key(variant: str) -> str:
 
 
 def _live_profile_refresh(variant="smart"):
-    import json as _json, time as _time, urllib.request as _rq
+    import json as _json, time as _time, urllib.parse as _up, urllib.request as _rq
     try:
-        with _rq.urlopen(_LIVE_PROFILE_URLS[variant], timeout=8) as r:
+        with _rq.urlopen(_LIVE_PROFILE_URLS[variant], timeout=8) as r:  # nosec B310 - постоянный https-адрес
             data = _json.loads(r.read().decode("utf-8"))
         ok = (isinstance(data, dict) and data.get("Geoipurl") and data.get("Geositeurl")
               and isinstance(data.get("DirectSites"), list))
@@ -1240,8 +1240,11 @@ def _live_profile_refresh(variant="smart"):
                 # нужно «опубликовать» заново, чтобы клиенты перекачали их (см. prepare_routing_profile)
                 vers = []
                 for _u in (data.get("Geoipurl"), data.get("Geositeurl")):
+                    # Только http(s): иначе urlopen откроет file:// и прочитает локальный файл.
+                    if _up.urlparse(str(_u)).scheme not in ("http", "https"):
+                        continue
                     _rq_head = _rq.Request(_u, method="HEAD")
-                    with _rq.urlopen(_rq_head, timeout=8) as _hr:
+                    with _rq.urlopen(_rq_head, timeout=8) as _hr:  # nosec B310 - схема проверена выше
                         vers.append(_hr.headers.get("ETag") or _hr.headers.get("Last-Modified") or "")
                 if all(vers):
                     set_setting('live_geo_version', "|".join(vers))
@@ -1367,7 +1370,7 @@ def prepare_routing_profile(profile_json: str, app: str, variant=None, min_ts: i
     if not profile.get('LastUpdated'):
         body = {k: v for k, v in profile.items() if k != 'LastUpdated'}
         fingerprint = _json.dumps(body, sort_keys=True, ensure_ascii=False) + "|" + get_setting('live_geo_version', '')
-        digest = _hl.sha1(fingerprint.encode('utf-8')).hexdigest()
+        digest = _hl.sha1(fingerprint.encode('utf-8'), usedforsecurity=False).hexdigest()
         variant = variant or get_happ_routing_variant()
         pub_key = 'routing_published' if variant == 'smart' else f'routing_published_{variant}'
         try:

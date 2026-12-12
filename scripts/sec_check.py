@@ -7,15 +7,20 @@ import re
 import stat
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 
 SITE = (sys.argv[1] if len(sys.argv) > 1 else "").rstrip("/")
+if SITE and urllib.parse.urlparse(SITE).scheme not in ("http", "https"):
+    raise SystemExit("нужен адрес http(s), иначе urlopen откроет локальный файл")
 BOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def sh(cmd):
     try:
-        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30).stdout
+        # shell=True нужен для пайпов в фиксированных диагностических командах;
+        # все подстановки переменных экранируются через shlex.quote.
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30).stdout  # nosec B602 - фиксированная команда, аргументы экранированы
     except Exception as e:  # noqa: BLE001
         return f"(ошибка: {e})"
 
@@ -67,7 +72,7 @@ if SITE:
     print(f"\n=== Заголовки сайта {SITE} ===")
     try:
         req = urllib.request.Request(SITE + "/shop", headers={"User-Agent": "sec-check"})
-        h = urllib.request.urlopen(req, timeout=15).headers
+        h = urllib.request.urlopen(req, timeout=15)  # nosec B310 - схема проверена при старте.headers
         for name, why in (
             ("Strict-Transport-Security", "HSTS: браузер всегда ходит по https"),
             ("X-Content-Type-Options", "nosniff"),
@@ -81,7 +86,7 @@ if SITE:
         line("⚪", f"сайт не открылся: {e}")
     for path in ("/.git/config", "/config.py", "/database/vpn_bot.db", "/secrets.env"):
         try:
-            code = urllib.request.urlopen(SITE + path, timeout=10).status
+            code = urllib.request.urlopen(SITE + path, timeout=10)  # nosec B310 - схема проверена при старте.status
         except urllib.error.HTTPError as e:
             code = e.code
         except Exception:  # noqa: BLE001

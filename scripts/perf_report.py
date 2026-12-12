@@ -9,6 +9,7 @@ import collections
 import os
 import re
 import sqlite3
+import shlex
 import subprocess
 import time
 
@@ -21,7 +22,9 @@ args = ap.parse_args()
 
 def sh(cmd, timeout=60):
     try:
-        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout).stdout
+        # shell=True нужен для пайпов в фиксированных диагностических командах;
+        # все подстановки переменных экранируются через shlex.quote.
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout).stdout  # nosec B602 - фиксированная команда, аргументы экранированы
     except Exception as e:  # noqa: BLE001
         return f"(ошибка: {e})"
 
@@ -37,12 +40,12 @@ def mask(s):
 print("=== Система ===")
 print(sh("uptime").strip())
 print(sh("free -m | head -3").strip())
-pid = sh(f"systemctl show -p MainPID --value {args.service}").strip()
+pid = sh(f"systemctl show -p MainPID --value {shlex.quote(args.service)}").strip()
 if pid and pid != "0":
     print("Процесс бота (pid, %CPU за всё время, %MEM, RSS МБ, потоков, время CPU):")
-    print(sh(f"ps -o pid=,pcpu=,pmem=,rss=,nlwp=,time= -p {pid}").strip().replace("\n", " "))
-    print("Открытых файлов/соединений:", sh(f"ls /proc/{pid}/fd 2>/dev/null | wc -l").strip())
-print("Запуск сервиса:", sh(f"systemctl show -p ActiveEnterTimestamp --value {args.service}").strip())
+    print(sh(f"ps -o pid=,pcpu=,pmem=,rss=,nlwp=,time= -p {shlex.quote(str(pid))}").strip().replace("\n", " "))
+    print("Открытых файлов/соединений:", sh(f"ls /proc/{shlex.quote(str(pid))}/fd 2>/dev/null | wc -l").strip())
+print("Запуск сервиса:", sh(f"systemctl show -p ActiveEnterTimestamp --value {shlex.quote(args.service)}").strip())
 
 print("\n=== База данных ===")
 db = os.path.join(args.dir, "database", "vpn_bot.db")
@@ -63,7 +66,7 @@ except Exception as e:  # noqa: BLE001
     print("БД не открыта:", e)
 
 print(f"\n=== Журнал за {args.hours} ч ===")
-log = sh(f"journalctl -u {args.service} --since '{args.hours} hours ago' --no-pager -o cat", timeout=120)
+log = sh(f"journalctl -u {shlex.quote(args.service)} --since '{int(args.hours)} hours ago' --no-pager -o cat", timeout=120)
 lines = log.splitlines()
 print("Строк:", len(lines), f"(~{len(lines) / max(args.hours * 60, 1):.1f} в минуту)")
 levels = collections.Counter()
@@ -92,5 +95,5 @@ for msg, n in collections.Counter(mask(l) for l in slow).most_common(6):
     print(f"  {n:>5}× {msg}")
 
 print("\n=== Диск ===")
-print(sh(f"du -sh {args.dir}/logs {args.dir}/database 2>/dev/null").strip())
+print(sh(f"du -sh {shlex.quote(args.dir)}/logs {shlex.quote(args.dir)}/database 2>/dev/null").strip())
 print(time.strftime("Снято: %Y-%m-%d %H:%M"))
