@@ -840,7 +840,7 @@ async def _render_devices_screen(callback: CallbackQuery, key_id: int) -> None:
         return
 
     text, keyboard = _build_devices_message(key_id, key_name, result)
-    await callback.message.edit_text(text, parse_mode='HTML', reply_markup=keyboard)
+    await safe_edit_or_send(callback.message, text, reply_markup=keyboard)
 
 
 @router.callback_query(F.data.startswith('key_devices:'))

@@ -49,6 +49,8 @@ def _balance_topup_amount_kb():
 @router.callback_query(F.data == "balance_topup_menu")
 async def balance_topup_menu_handler(callback: CallbackQuery, state: FSMContext):
     """Показывает выбор суммы пополнения личного баланса."""
+    # Без сброса состояния любой следующий текст клиента попадал в ввод суммы.
+    await state.clear()
     from bot.utils.text import safe_edit_or_send
     await safe_edit_or_send(
         callback.message,
