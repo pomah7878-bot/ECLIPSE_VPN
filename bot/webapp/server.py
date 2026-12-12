@@ -54,9 +54,16 @@ def _tv_pair_cleanup(now: float) -> None:
 
 async def handle_tv_pair_create(request: web.Request) -> web.Response:
     """POST /api/public/tv-pair/create — TV создаёт QR-код для переноса подписки."""
+    _ip = _get_client_ip(request)
+    if not _rl_allowed(f"tvpair-create:{_ip}", 30, 3600):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
+    _rl_record(f"tvpair-create:{_ip}")
+
     now = asyncio.get_running_loop().time()
     async with _TV_PAIR_LOCK:
         _tv_pair_cleanup(now)
+        if len(_TV_PAIRS) >= 5000:
+            return web.json_response({"ok": False, "error": "busy"}, status=503)
         code = _secrets_mod.token_hex(4).upper()
         token = _secrets_mod.token_urlsafe(24)
         _TV_PAIRS[code] = {"token": token, "created": now, "body": None}
@@ -79,6 +86,10 @@ async def handle_tv_pair_put(request: web.Request) -> web.Response:
         return web.json_response({"ok": False, "error": "empty"}, status=400)
     if len(body) > 300_000:
         return web.json_response({"ok": False, "error": "too_large"}, status=413)
+    _ip = _get_client_ip(request)
+    if not _rl_allowed(f"tvpair-put:{_ip}", 120, 3600):
+        return web.json_response({"ok": False, "error": "rate_limited"}, status=429)
+    _rl_record(f"tvpair-put:{_ip}")
     now = asyncio.get_running_loop().time()
     async with _TV_PAIR_LOCK:
         _tv_pair_cleanup(now)
@@ -3495,6 +3506,9 @@ async def handle_public_pay_create(request: web.Request) -> web.Response:
 
         return web.json_response({
             "order_id": order_id,
+            # claim_code выдаётся только этому браузеру в момент создания заказа:
+            # по нему потом проверяется статус, одного order_id недостаточно.
+            "claim_code": claim_code,
             "qr_image_url": qr_image_data_url,
             "qr_url": yk_result["qr_url"],
             "amount_rub": price_rub,
@@ -3521,11 +3535,19 @@ async def handle_public_pay_check(request: web.Request) -> web.Response:
     order_id = (data.get("order_id") or "").strip()
     if not order_id:
         return web.json_response({"error": "order_id_required"}, status=400)
+    provided_code = str(data.get("claim_code") or "").strip()
 
     from bot.services.anonymous_purchase import check_and_complete_anonymous_payment
     result = await check_and_complete_anonymous_payment(order_id)
     if result["status"] == "not_found":
         return web.json_response({"error": "order_not_found"}, status=404)
+
+    if result["status"] == "paid":
+        expected_code = str(result.get("claim_code") or "")
+        # Ссылку на подписку и код получения отдаём только тому, кто знает код
+        # заказа. Иначе утёкший order_id превращался в чужую подписку и вход.
+        if not (provided_code and expected_code and hmac.compare_digest(provided_code, expected_code)):
+            return web.json_response({"status": "paid"})
     return web.json_response(result)
 
 

@@ -4253,7 +4253,10 @@ class SubscriptionPageTest(unittest.TestCase):
                                           "https://s.example/happ-sub/X", "bot", False, None,
                                           {"subscription-userinfo": "upload=5; download=7; total=0"}, None)
         html = resp.text
-        self.assertEqual(html.count("</script>"), 2)  # два штатных script-блока шаблона
+        self.assertEqual(html.count("</script>"), 1)  # только собственный скрипт страницы
+        # в адресе страницы лежит секрет подписки, поэтому сторонней аналитики тут быть не должно
+        self.assertNotIn("mc.yandex.ru", html)
+        self.assertNotIn("ym(114852939", html)
         self.assertNotIn("</script><b>", html)  # данные не закрывают тег скрипта
         data = json.loads(html.split("const D = ", 1)[1].split(";\n", 1)[0])
         self.assertEqual((data["upload"], data["download"]), (5, 7))

@@ -727,7 +727,7 @@
         k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
     })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=114852939', 'ym');
 
-    ym(114852939, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
+    ym(114852939, 'init', {ssr:true, webvisor:false, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.origin + location.pathname, accurateTrackBounce:true, trackLinks:true});
 </script>
 <noscript><div><img src="https://mc.yandex.ru/watch/114852939" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
 <!-- /Yandex.Metrika counter -->
@@ -1576,6 +1576,7 @@
             box.innerHTML = '<div class="flex justify-center py-10"><div class="spinner"></div></div><p class="text-xs text-mist text-center mt-3">Создаём платёж…</p>';
             try {
                 const res = await postAPI('pay/create', { tariff_id: tariffId });
+                if (res.claim_code) localStorage.setItem('eclipse_pending_claim_code', res.claim_code);
                 if (res.error) {
                     box.innerHTML = `<p class="text-sm text-alert py-4">${escapeHtml(res.message || 'Не удалось создать платёж.')}</p><button onclick="closePay()" class="w-full py-3 btn-secondary rounded-xl font-semibold text-sm transition mt-2">Закрыть</button>`;
                     return;
@@ -1632,7 +1633,7 @@
                     return;
                 }
                 try {
-                    const res = await postAPI('pay/check', { order_id: orderId });
+                    const res = await postAPI('pay/check', { order_id: orderId, claim_code: localStorage.getItem('eclipse_pending_claim_code') || '' });
                     if (res.status === 'paid') {
                         // Оплату мог засчитать параллельный запрос, пока ключ ещё создаётся — ждём ссылку до 30 с
                         if (!res.sub_url && waitKeyPolls < 6) {
