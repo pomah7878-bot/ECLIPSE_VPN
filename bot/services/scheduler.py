@@ -317,24 +317,14 @@ async def send_daily_stats(bot: Bot) -> None:
         logger.error(f"Ошибка при отправке суточной статистики: {e}")
 
 
-async def create_backup_archive(
-    panel_backups: Optional[PanelBackupCollection] = None,
-) -> Optional[bytes]:
-    """
-    Creates a ZIP archive with backups.
-    
-    Includes:
-    - vpn_bot.db — bot database
-    - server_NAME_x-ui.db/.dump — backup file of each available VPN panel
-    
-    Returns:
-        ZIP archive bytes or None on error
+def _build_backup_archive(panel_backups: PanelBackupCollection) -> Optional[bytes]:
+    """Синхронная сборка архива — вызывается из отдельного потока.
+
+    sqlite3.backup и zip-дефляция занимают секунды на большой базе; в event
+    loop это останавливало бота (не отвечал на апдейты и платежи).
     """
     temp_bot_db_backup = None
     try:
-        if panel_backups is None:
-            panel_backups = await collect_panel_database_backups()
-
         archive_buffer = BytesIO()
         
         with zipfile.ZipFile(archive_buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
@@ -368,7 +358,7 @@ async def create_backup_archive(
         
         archive_buffer.seek(0)
         return archive_buffer.read()
-        
+
     except Exception as e:
         logger.error(f"Ошибка при создании архива бэкапов: {e}")
         return None
@@ -380,6 +370,15 @@ async def create_backup_archive(
                 pass
             except OSError as e:
                 logger.warning(f"Не удалось удалить временный бэкап БД бота {temp_bot_db_backup}: {e}")
+
+
+async def create_backup_archive(
+    panel_backups: Optional[PanelBackupCollection] = None,
+) -> Optional[bytes]:
+    """Готовит ZIP с базами бота и панелей, не блокируя event loop."""
+    if panel_backups is None:
+        panel_backups = await collect_panel_database_backups()
+    return await asyncio.to_thread(_build_backup_archive, panel_backups)
 
 
 async def save_local_backup(
@@ -408,7 +407,7 @@ async def save_local_backup(
         bot_db_path = os.path.abspath(BOT_DB_PATH)
         if os.path.exists(bot_db_path):
             dest = os.path.join(day_dir, 'vpn_bot.db')
-            backup_bot_database_to(dest)
+            await asyncio.to_thread(backup_bot_database_to, dest)
             try:
                 os.chmod(dest, 0o600)  # только владелец: внутри пароли панелей
             except OSError:
@@ -556,7 +555,7 @@ async def send_backup_archive(bot: Bot) -> None:
 
         try:
             from bot.services.backup_crypto import encrypt_bytes, sha256_hex
-            encrypted = encrypt_bytes(archive_data, passphrase)
+            encrypted = await asyncio.to_thread(encrypt_bytes, archive_data, passphrase)
         except Exception as e:
             logger.error("Не удалось зашифровать архив бэкапа: %s", e, exc_info=True)
             return
