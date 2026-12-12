@@ -2295,6 +2295,10 @@ class TrialVirtualClientTest(unittest.IsolatedAsyncioTestCase):
         run_migrations()
         st.set_setting("trial_enabled", "1")
         self.addCleanup(st.set_setting, "trial_enabled", "0")
+        # Тест эмулирует установку, где приложение работает по заголовку
+        # X-Eclipse-App без секрета — это разрешено только явным режимом.
+        st.set_setting("app_client_secret_compat", "1")
+        self.addCleanup(st.set_setting, "app_client_secret_compat", "")
 
     def _req(self, method, account, ip):
         from aiohttp.test_utils import make_mocked_request
