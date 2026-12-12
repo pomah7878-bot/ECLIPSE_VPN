@@ -298,8 +298,11 @@ def _supervise_background(name: str, factory, *, initial_delay: float = 5) -> "a
         while True:
             try:
                 await factory()
+                # Задача вернулась сама — это штатное завершение, а не падение.
+                # Например, опрос чата партнёров отключается на главной установке.
                 if not _SHUTTING_DOWN:
-                    logger.warning("Фоновая задача «%s» завершилась — перезапускаю", name)
+                    logger.info("Фоновая задача «%s» завершилась", name)
+                return
             except asyncio.CancelledError:
                 raise
             except Exception:

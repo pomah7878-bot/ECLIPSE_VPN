@@ -19,6 +19,15 @@ REMOTE="${REMOTE:-origin}"
 BRANCH="${BRANCH:-}"  # пусто = ветка, на которой стоит сервер (можно тестировать ветку до слияния в main)
 LOG_FILE="${LOG_FILE:-/root/backups/auto_deploy.log}"
 BAD_FILE="${BAD_FILE:-/root/backups/auto_deploy.bad}"
+
+# Два запуска одновременно (cron и ручной) могут гонять git и systemctl друг
+# за другом и наложить рестарты. Берём блокировку и, если занято, выходим.
+LOCK_FILE="${LOCK_FILE:-/tmp/eclipse_auto_deploy.lock}"
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+    log "⏳ Автообновление уже выполняется другим процессом — выхожу"
+    exit 0
+fi
 PY="${PY:-$REPO_DIR/venv/bin/python}"
 PIP="${PIP:-$REPO_DIR/venv/bin/pip}"
 HEALTH_WAIT="${HEALTH_WAIT:-30}"
@@ -50,15 +59,6 @@ services_ok() {
 # Возврат на прошлый рабочий коммит. $2 = restart — ещё и перезапустить сервисы.
 rollback() {
     
-# Два запуска одновременно (cron и ручной) могут гонять git и systemctl друг
-# за другом и наложить рестарты. Берём неисключительную блокировку и выходим.
-LOCK_FILE="${LOCK_FILE:-/tmp/eclipse_auto_deploy.lock}"
-exec 9>"$LOCK_FILE"
-if ! flock -n 9; then
-    log "⏳ Автообновление уже выполняется другим процессом — выхожу"
-    exit 0
-fi
-
 log "❌ $1 — откат на $(git rev-parse --short "$LOCAL_HEAD")"
     echo "$REMOTE_HEAD" > "$BAD_FILE"
     git reset --hard "$LOCAL_HEAD" >> "$LOG_FILE" 2>&1
