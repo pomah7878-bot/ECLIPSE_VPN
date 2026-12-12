@@ -420,48 +420,127 @@ do_soft_update() {
         return 1
     fi
 
-    cd "$INSTALL_DIR"
+    cd "$INSTALL_DIR" || return 1
 
-    # Сохраняем текущие изменения в stash (если есть)
-    if ! git diff --quiet 2>/dev/null || ! git diff --cached --quiet 2>/dev/null; then
-        print_warn "Обнаружены локальные изменения — сохраняем через git stash"
-        git stash -q
-        STASHED=1
+    local prev_commit
+    prev_commit="$(git rev-parse HEAD 2>/dev/null)"
+
+    # 1. Копия базы до миграций. Миграции применяются при старте бота, и
+    # неудачная миграция без копии оставляет установку без данных.
+    local db_backup=""
+    if [ -f "$INSTALL_DIR/database/vpn_bot.db" ]; then
+        local stamp
+        stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+        db_backup="$INSTALL_DIR/backup/pre-update-$stamp.db"
+        mkdir -p "$INSTALL_DIR/backup"
+        if python3 - "$INSTALL_DIR/database/vpn_bot.db" "$db_backup" <<'PY'
+import sqlite3, sys
+source = sqlite3.connect(sys.argv[1])
+target = sqlite3.connect(sys.argv[2])
+with target:
+    source.backup(target)
+target.close()
+source.close()
+PY
+        then
+            print_ok "Копия базы перед обновлением: $db_backup"
+        else
+            db_backup=""
+            print_warn "Не удалось скопировать базу — продолжаю без копии"
+        fi
     fi
 
+    # 2. Локальные правки откладываем, иначе reset их потеряет.
+    local stashed=0
+    if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+        print_warn "Есть локальные изменения — откладываю в git stash"
+        if git stash push -u -q -m "auto-stash before install.sh update"; then
+            stashed=1
+        else
+            print_err "Не удалось отложить локальные изменения — обновление остановлено"
+            return 1
+        fi
+    fi
+
+    # 3. fetch + reset, как в кнопке «Обновить бота». Обычный pull падает,
+    # если локальная история хоть немного разошлась с origin.
+    local target="origin/main"
     if [ -n "$TARGET_COMMIT" ]; then
-        git fetch -q origin
-        git checkout -q "$TARGET_COMMIT"
-    else
-        git checkout -q main
-        git pull -q origin main
+        target="$TARGET_COMMIT"
+    fi
+    if ! git fetch -q origin; then
+        [ "$stashed" = "1" ] && git stash pop -q 2>/dev/null
+        print_err "Не удалось получить обновления с GitHub"
+        return 1
+    fi
+    if ! git reset --hard -q "$target"; then
+        [ "$stashed" = "1" ] && git stash pop -q 2>/dev/null
+        print_err "Не удалось переключить код на $target"
+        return 1
+    fi
+    print_ok "Код обновлён ($target)"
+
+    # 4. Возвращаем правки. При конфликте рабочая копия остаётся на origin,
+    # а правки — в stash: иначе бот стартует с маркерами конфликта.
+    if [ "$stashed" = "1" ]; then
+        if ! git stash pop -q 2>/dev/null; then
+            git reset --hard -q "$target"
+            print_warn "Правки не вернулись из-за конфликта и остались в git stash (git stash list)"
+        fi
     fi
 
-    if [ "$STASHED" = "1" ]; then
-        git stash pop -q 2>/dev/null || print_warn "Не удалось восстановить локальные изменения (конфликт)"
+    # 5. Зависимости
+    if ! "$VENV_DIR/bin/pip" install --upgrade -r requirements.txt -q; then
+        print_err "Не удалось обновить зависимости — откатываю код"
+        [ -n "$prev_commit" ] && git reset --hard -q "$prev_commit"
+        return 1
     fi
-
-    print_ok "Код обновлён"
-
-    # Обновляем зависимости
-    source "$VENV_DIR/bin/activate"
-    pip install --upgrade -r requirements.txt -q
-    deactivate
     print_ok "Зависимости обновлены"
 
-    # Перезапуск
+    # 6. Проверяем импорт нового кода до перезапуска сервиса.
+    local import_log="$INSTALL_DIR/logs/update_import_check.log"
+    mkdir -p "$INSTALL_DIR/logs"
+    if ! (
+        set -a
+        [ -f "$INSTALL_DIR/secrets.env" ] && . "$INSTALL_DIR/secrets.env"
+        set +a
+        cd "$INSTALL_DIR" || exit 1
+        "$VENV_DIR/bin/python" -c "import sys; sys.path.insert(0, '.'); import bot.handlers.admin"
+    ) >"$import_log" 2>&1; then
+        print_err "Новый код не импортируется — откатываю на предыдущую версию"
+        tail -n 20 "$import_log"
+        [ -n "$prev_commit" ] && git reset --hard -q "$prev_commit"
+        "$VENV_DIR/bin/pip" install --upgrade -r requirements.txt -q
+        return 1
+    fi
+    print_ok "Код проверен: импорт работает"
+
+    # 7. Перезапуск с проверкой; при неудаче — откат и повторный старт.
     systemctl restart eclipse-vpn
     if [ -f /etc/systemd/system/eclipse-ai.service ]; then
         systemctl restart eclipse-ai
     fi
-    sleep 2
+    local waited=0
+    while [ "$waited" -lt 20 ]; do
+        sleep 1
+        waited=$((waited + 1))
+        systemctl is-active --quiet eclipse-vpn && break
+    done
 
     if systemctl is-active --quiet eclipse-vpn; then
-        print_ok "Бот перезапущен и работает!"
-    else
-        print_err "Бот не запустился после обновления"
-        echo "  systemctl status eclipse-vpn"
+        print_ok "Бот перезапущен и работает"
+        return 0
     fi
+
+    print_err "Бот не запустился — откатываю на предыдущую версию"
+    [ -n "$prev_commit" ] && git reset --hard -q "$prev_commit"
+    "$VENV_DIR/bin/pip" install --upgrade -r requirements.txt -q
+    systemctl restart eclipse-vpn
+    if [ -n "$db_backup" ]; then
+        echo "  Если база повреждена миграцией, восстановите копию: $db_backup"
+    fi
+    echo "  Диагностика: systemctl status eclipse-vpn; journalctl -u eclipse-vpn -n 50"
+    return 1
 }
 
 # ============================================================
@@ -521,6 +600,35 @@ do_hard_reset() {
 }
 
 # ============================================================
+# ПУНКТ 2.1: АВТООБНОВЛЕНИЕ ЧЕРЕЗ CRON
+# ============================================================
+do_install_autoupdate() {
+    print_header "⏱ Автообновление через cron"
+
+    local deploy_script="$INSTALL_DIR/auto_deploy.sh"
+    if [ ! -f "$deploy_script" ]; then
+        print_err "Не найден $deploy_script"
+        return 1
+    fi
+    chmod +x "$deploy_script"
+
+    if crontab -l 2>/dev/null | grep -q "auto_deploy.sh"; then
+        crontab -l 2>/dev/null | grep -v "auto_deploy.sh" | crontab -
+        print_warn "Прежнее расписание автообновления удалено, ставлю заново"
+    fi
+
+    local line="*/5 * * * * $deploy_script >> $INSTALL_DIR/logs/auto_deploy.log 2>&1"
+    if ( crontab -l 2>/dev/null; echo "$line" ) | crontab -; then
+        print_ok "Автообновление включено: проверка каждые 5 минут"
+        echo "  Лог:      $INSTALL_DIR/logs/auto_deploy.log"
+        echo "  Отключить: crontab -e и удалить строку с auto_deploy.sh"
+        return 0
+    fi
+    print_err "Не удалось изменить crontab"
+    return 1
+}
+
+# ============================================================
 # ГЛАВНОЕ МЕНЮ
 # ============================================================
 show_menu() {
@@ -533,15 +641,17 @@ show_menu() {
     echo "  1) 🚀 Установка"
     echo "  2) 🔄 Мягкое обновление (git pull)"
     echo "  3) ⚠️  Жёсткая перезапись (с GitHub)"
+    echo "  4) ⏱  Автообновление через cron (включить)"
     echo ""
     echo "  0) Выход"
     echo ""
-    read -r -p "  Выберите действие [0-3]: " choice
+    read -r -p "  Выберите действие [0-4]: " choice
 
     case $choice in
         1) do_install ;;
         2) do_soft_update ;;
         3) do_hard_reset ;;
+        4) do_install_autoupdate ;;
         0) echo "Пока! 👋"; exit 0 ;;
         *) echo "Неверный выбор"; return 1 ;;
     esac
@@ -558,6 +668,7 @@ if [ -n "$1" ]; then
     ACTION="$1"
     export AUTO_MODE="1"
     
+    RC=0
     case "$ACTION" in
         install)
             if [ -z "$2" ] || [ -z "$3" ]; then
@@ -567,22 +678,25 @@ if [ -n "$1" ]; then
             fi
             export BOT_TOKEN="$2"
             export ADMIN_ID="$3"
-            do_install 
+            do_install || RC=$?
             ;;
         update)
             export TARGET_COMMIT="$2"
-            do_soft_update 
+            do_soft_update || RC=$?
             ;;
         reset)
             export TARGET_COMMIT="$2"
-            do_hard_reset 
+            do_hard_reset || RC=$?
+            ;;
+        autoupdate)
+            do_install_autoupdate || RC=$?
             ;;
         *)
-            print_err "Неизвестное действие: $ACTION. Доступно: install, update, reset"
+            print_err "Неизвестное действие: $ACTION. Доступно: install, update, reset, autoupdate"
             exit 1
             ;;
     esac
-    exit 0
+    exit "$RC"
 fi
 
 show_menu
