@@ -4355,3 +4355,59 @@ class SecurityHardeningTest(unittest.IsolatedAsyncioTestCase):
         with get_db() as c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM key_operation_log WHERE vpn_key_id = ? AND source = 'payment'",
                                        (key_id,)).fetchone()[0], 1)  # в базе запись об оплате есть
+
+
+class NvidiaFallbackLaneTest(unittest.IsolatedAsyncioTestCase):
+    """NVIDIA NIM — дополнительный лейн: подключается только при наличии
+    ключа, стоит последним и не получает Groq-специфичных полей запроса."""
+
+    @classmethod
+    def setUpClass(cls):
+        run_migrations()
+
+    def _module(self):
+        import openai
+        from unittest.mock import patch
+        with patch.object(openai, "AsyncOpenAI", lambda *a, **k: None):
+            import ai_support_main as a
+        return a
+
+    def test_chain_places_nvidia_last_and_only_with_client(self):
+        a = self._module()
+        base = a._build_model_chain(None)
+        self.assertEqual([s.provider for s in base], ["groq"] * 4 + ["gemini"])
+        chain = a._build_model_chain(object())
+        self.assertEqual([s.provider for s in chain][:-1], [s.provider for s in base])
+        self.assertEqual(chain[-1].provider, "nvidia")
+        self.assertEqual(chain[-1].model_id, a.NVIDIA_MODEL)
+        self.assertEqual(chain[-1].cooldown_key, f"nvidia:{a.NVIDIA_MODEL.rsplit('/', 1)[-1]}")
+
+    def test_key_from_db_wins_over_env(self):
+        from unittest.mock import patch
+        st.set_nvidia_api_key("")
+        try:
+            with patch.dict(os.environ, {"NVIDIA_API_KEY": "env-key"}):
+                self.assertEqual(st.get_effective_nvidia_api_key(), "env-key")
+            st.set_nvidia_api_key("db-key")
+            with patch.dict(os.environ, {"NVIDIA_API_KEY": "env-key"}):
+                self.assertEqual(st.get_effective_nvidia_api_key(), "db-key")
+        finally:
+            st.set_nvidia_api_key("")
+
+    async def test_nvidia_lane_sends_no_groq_fields(self):
+        a = self._module()
+        captured = {}
+
+        class _Completions:
+            async def create(self, **kwargs):
+                captured.update(kwargs)
+                return "ответ"
+
+        class _Client:
+            class chat:
+                completions = _Completions()
+
+        spec = a.ModelSpec("nvidia", _Client(), "nvidia/nemotron", "nvidia:nemotron")
+        self.assertEqual(await a._call_model(spec, [{"role": "user", "content": "привет"}]), "ответ")
+        self.assertNotIn("extra_body", captured)  # лишние поля NIM отклоняет как 422
+        self.assertEqual(captured["model"], "nvidia/nemotron")

@@ -179,6 +179,8 @@ __all__ = [
     'set_tavily_api_key',
     'get_effective_gemini_api_key',
     'set_gemini_api_key',
+    'get_effective_nvidia_api_key',
+    'set_nvidia_api_key',
     'get_effective_oauth_credentials',
     'set_oauth_credentials',
     'is_post_footer_enabled',
@@ -1886,6 +1888,22 @@ def get_effective_gemini_api_key() -> str:
 def set_gemini_api_key(api_key: str) -> None:
     """Сохраняет ключ Gemini, заданный через админ-панель."""
     set_setting('gemini_api_key', api_key.strip())
+
+
+def get_effective_nvidia_api_key() -> str:
+    """Ключ NVIDIA NIM для дополнительного лейна AI-консультанта (бесплатный
+    эндпоинт build.nvidia.com). Значение из админки имеет приоритет над
+    переменной окружения NVIDIA_API_KEY."""
+    from_db = get_setting('nvidia_api_key', '')
+    if from_db:
+        return from_db
+    import os
+    return os.environ.get('NVIDIA_API_KEY', '')
+
+
+def set_nvidia_api_key(api_key: str) -> None:
+    """Сохраняет ключ NVIDIA NIM, заданный через админ-панель."""
+    set_setting('nvidia_api_key', api_key.strip())
 
 def get_effective_oauth_credentials(provider: str) -> tuple[str, str]:
     """

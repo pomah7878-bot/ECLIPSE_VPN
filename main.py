@@ -324,6 +324,19 @@ async def main():
     bot_blocked_reset = BotBlockedResetMiddleware()
     dp.message.outer_middleware(bot_blocked_reset)
     dp.callback_query.outer_middleware(bot_blocked_reset)
+
+    # Anti-flood: ограничиваем сообщения/callback'и на пользователя.
+    # Лимит берём из config.RATE_LIMITS, иначе 30/мин; админам — 120/мин,
+    # чтобы не ломать массовые админ-действия.
+    from bot.middlewares.throttling import ThrottlingMiddleware
+    try:
+        from config import RATE_LIMITS as _rate_limits
+        _normal_limit = int((_rate_limits or {}).get("commands_per_minute", 30))
+    except Exception:
+        _normal_limit = 30
+    _throttle = ThrottlingMiddleware(default_limit=_normal_limit, admin_limit=120)
+    dp.message.outer_middleware(_throttle)
+    dp.callback_query.outer_middleware(_throttle)
     _user_ctx = UserContextMiddleware()
     dp.message.outer_middleware(_user_ctx)
     dp.callback_query.outer_middleware(_user_ctx)

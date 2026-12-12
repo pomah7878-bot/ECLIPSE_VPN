@@ -58,7 +58,7 @@ ask_config() {
 
     if [ -f "$INSTALL_DIR/config.py" ]; then
         echo -e "${YELLOW}Обнаружен существующий config.py${NC}"
-        read -p "Использовать существующие настройки? (Y/n): " use_existing
+        read -r -p "Использовать существующие настройки? (Y/n): " use_existing
         use_existing=${use_existing:-Y}
         if [[ "$use_existing" =~ ^[YyДд]$ ]]; then
             print_ok "Используем существующий config.py"
@@ -71,7 +71,7 @@ ask_config() {
     echo ""
 
     while true; do
-        read -p "BOT_TOKEN (от @BotFather): " bot_token
+        read -r -p "BOT_TOKEN (от @BotFather): " bot_token
         if [ -n "$bot_token" ]; then
             break
         fi
@@ -79,7 +79,7 @@ ask_config() {
     done
 
     while true; do
-        read -p "ADMIN_IDS (ваш Telegram ID): " admin_id
+        read -r -p "ADMIN_IDS (ваш Telegram ID): " admin_id
         if [ -n "$admin_id" ] && [[ "$admin_id" =~ ^[0-9]+$ ]]; then
             break
         fi
@@ -96,17 +96,20 @@ ask_config() {
     echo -e "${CYAN}и настроить позже прямо в боте: Админ-панель → Настройки бота → 🌐 Интеграции${NC}"
     echo ""
 
-    read -p "Домен сайта, например https://мой-домен.ru (Enter — пропустить): " webapp_url
+    read -r -p "Домен сайта, например https://мой-домен.ru (Enter — пропустить): " webapp_url
     WEBAPP_URL_INPUT="$webapp_url"
 
-    read -p "Ключ AI Groq, console.groq.com (Enter — пропустить): " groq_key
+    read -r -p "Ключ AI Groq, console.groq.com (Enter — пропустить): " groq_key
     GROQ_KEY_INPUT="$groq_key"
 
-    read -p "Ключ веб-поиска Tavily, tavily.com (Enter — пропустить): " tavily_key
+    read -r -p "Ключ веб-поиска Tavily, tavily.com (Enter — пропустить): " tavily_key
     TAVILY_KEY_INPUT="$tavily_key"
 
+    read -r -p "Ключ AI NVIDIA NIM, build.nvidia.com (Enter — пропустить): " nvidia_key
+    NVIDIA_KEY_INPUT="$nvidia_key"
+
     echo ""
-    read -p "Настроить вход через Google/Яндекс/VK сейчас? (y/N): " setup_oauth
+    read -r -p "Настроить вход через Google/Яндекс/VK сейчас? (y/N): " setup_oauth
     GOOGLE_CLIENT_ID_INPUT=""
     GOOGLE_CLIENT_SECRET_INPUT=""
     YANDEX_CLIENT_ID_INPUT=""
@@ -117,19 +120,19 @@ ask_config() {
         echo -e "${CYAN}Для каждого провайдера можно пропустить обе строки (Enter, Enter)${NC}"
         echo ""
         echo "-- Google --"
-        read -p "  Client ID (Enter — пропустить): " GOOGLE_CLIENT_ID_INPUT
+        read -r -p "  Client ID (Enter — пропустить): " GOOGLE_CLIENT_ID_INPUT
         if [ -n "$GOOGLE_CLIENT_ID_INPUT" ]; then
-            read -p "  Client Secret: " GOOGLE_CLIENT_SECRET_INPUT
+            read -r -p "  Client Secret: " GOOGLE_CLIENT_SECRET_INPUT
         fi
         echo "-- Яндекс --"
-        read -p "  Client ID (Enter — пропустить): " YANDEX_CLIENT_ID_INPUT
+        read -r -p "  Client ID (Enter — пропустить): " YANDEX_CLIENT_ID_INPUT
         if [ -n "$YANDEX_CLIENT_ID_INPUT" ]; then
-            read -p "  Client Secret: " YANDEX_CLIENT_SECRET_INPUT
+            read -r -p "  Client Secret: " YANDEX_CLIENT_SECRET_INPUT
         fi
         echo "-- VK --"
-        read -p "  Client ID (Enter — пропустить): " VK_CLIENT_ID_INPUT
+        read -r -p "  Client ID (Enter — пропустить): " VK_CLIENT_ID_INPUT
         if [ -n "$VK_CLIENT_ID_INPUT" ]; then
-            read -p "  Client Secret: " VK_CLIENT_SECRET_INPUT
+            read -r -p "  Client Secret: " VK_CLIENT_SECRET_INPUT
         fi
     fi
 
@@ -162,18 +165,35 @@ write_config() {
 
     chmod 600 "$INSTALL_DIR/config.py" "$INSTALL_DIR/secrets.env" 2>/dev/null || true
 
+    # Значения ключей вводит человек. Символы, значимые для sed, иначе
+    # ломают secrets.env: & подставляет совпадение, | рвёт шаблон.
+    sed_safe() {
+        local value="$1"
+        local out="${value//&/\\&}"
+        out="${out//|/\\|}"
+        printf '%s' "$out"
+    }
+
     if [ -n "$GROQ_KEY_INPUT" ]; then
-        sed -i "s|^GROQ_API_KEY=.*|GROQ_API_KEY=$GROQ_KEY_INPUT|" "$INSTALL_DIR/secrets.env"
+        groq_safe=$(sed_safe "$GROQ_KEY_INPUT")
+        sed -i "s|^GROQ_API_KEY=.*|GROQ_API_KEY=$groq_safe|" "$INSTALL_DIR/secrets.env"
         print_ok "Ключ AI (Groq) сохранён в secrets.env"
     else
         print_warn "Ключ AI пропущен — настройте позже в боте (Интеграции) или в secrets.env"
     fi
 
     if [ -n "$TAVILY_KEY_INPUT" ]; then
-        sed -i "s|^TAVILY_API_KEY=.*|TAVILY_API_KEY=$TAVILY_KEY_INPUT|" "$INSTALL_DIR/secrets.env"
+        tavily_safe=$(sed_safe "$TAVILY_KEY_INPUT")
+        sed -i "s|^TAVILY_API_KEY=.*|TAVILY_API_KEY=$tavily_safe|" "$INSTALL_DIR/secrets.env"
         print_ok "Ключ веб-поиска (Tavily) сохранён в secrets.env"
     else
         print_warn "Ключ веб-поиска пропущен — настройте позже в боте (Интеграции) или в secrets.env"
+    fi
+
+    if [ -n "$NVIDIA_KEY_INPUT" ]; then
+        nvidia_safe=$(sed_safe "$NVIDIA_KEY_INPUT")
+        sed -i "s|^NVIDIA_API_KEY=.*|NVIDIA_API_KEY=$nvidia_safe|" "$INSTALL_DIR/secrets.env"
+        print_ok "Ключ AI (NVIDIA NIM) сохранён в secrets.env"
     fi
 
     # Генерируем случайный SUPPORT_API_TOKEN, если он ещё не задан
@@ -183,14 +203,27 @@ write_config() {
         print_ok "SUPPORT_API_TOKEN сгенерирован автоматически"
     fi
 
+    # Пароль шифрования архива бэкапа. Без него бот не отправляет архив в Telegram.
+    if ! grep -q "^BACKUP_ARCHIVE_PASSPHRASE=." "$INSTALL_DIR/secrets.env" 2>/dev/null; then
+        backup_pass=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))" 2>/dev/null || echo "$(date +%s)$(shuf -i 1000-9999 -n1)")
+        if grep -q "^BACKUP_ARCHIVE_PASSPHRASE=" "$INSTALL_DIR/secrets.env" 2>/dev/null; then
+            sed -i "s|^BACKUP_ARCHIVE_PASSPHRASE=.*|BACKUP_ARCHIVE_PASSPHRASE=$backup_pass|" "$INSTALL_DIR/secrets.env"
+        else
+            printf '\nBACKUP_ARCHIVE_PASSPHRASE=%s\n' "$backup_pass" >> "$INSTALL_DIR/secrets.env"
+        fi
+        print_ok "Пароль шифрования бэкапа сгенерирован (хранится в secrets.env)"
+    fi
+
     for provider in GOOGLE YANDEX VK; do
         id_var="${provider}_CLIENT_ID_INPUT"
         secret_var="${provider}_CLIENT_SECRET_INPUT"
         id_val="${!id_var}"
         secret_val="${!secret_var}"
         if [ -n "$id_val" ] && [ -n "$secret_val" ]; then
-            sed -i "s|^${provider}_OAUTH_CLIENT_ID=.*|${provider}_OAUTH_CLIENT_ID=$id_val|" "$INSTALL_DIR/secrets.env"
-            sed -i "s|^${provider}_OAUTH_CLIENT_SECRET=.*|${provider}_OAUTH_CLIENT_SECRET=$secret_val|" "$INSTALL_DIR/secrets.env"
+            id_safe=$(sed_safe "$id_val")
+            secret_safe=$(sed_safe "$secret_val")
+            sed -i "s|^${provider}_OAUTH_CLIENT_ID=.*|${provider}_OAUTH_CLIENT_ID=$id_safe|" "$INSTALL_DIR/secrets.env"
+            sed -i "s|^${provider}_OAUTH_CLIENT_SECRET=.*|${provider}_OAUTH_CLIENT_SECRET=$secret_safe|" "$INSTALL_DIR/secrets.env"
             print_ok "$provider OAuth сохранён в secrets.env"
         fi
     done
@@ -243,6 +276,10 @@ Type=simple
 User=root
 WorkingDirectory=$INSTALL_DIR
 EnvironmentFile=-$INSTALL_DIR/secrets.env
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStopSec=30
 ExecStart=$VENV_DIR/bin/python main.py
 Restart=always
 RestartSec=5
@@ -300,7 +337,7 @@ do_install() {
             echo ""
             echo "  1) Переустановить (удалить и установить заново)"
             echo "  2) Отмена"
-            read -p "Выберите [1-2]: " reinstall_choice
+            read -r -p "Выберите [1-2]: " reinstall_choice
         fi
         if [ "$reinstall_choice" != "1" ]; then
             echo "Установка отменена."
@@ -443,7 +480,7 @@ do_hard_reset() {
     if [ "$AUTO_MODE" = "1" ]; then
         confirm="y"
     else
-        read -p "Продолжить? (y/N): " confirm
+        read -r -p "Продолжить? (y/N): " confirm
     fi
     if [[ ! "$confirm" =~ ^[YyДд]$ ]]; then
         echo "Отменено."
@@ -499,7 +536,7 @@ show_menu() {
     echo ""
     echo "  0) Выход"
     echo ""
-    read -p "  Выберите действие [0-3]: " choice
+    read -r -p "  Выберите действие [0-3]: " choice
 
     case $choice in
         1) do_install ;;
