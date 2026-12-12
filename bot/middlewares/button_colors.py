@@ -1,7 +1,16 @@
-"""Раскрашивает кнопки исходящих сообщений по правилам bot/services/menu_style.py, когда включён «новый вид меню».
+"""Фирменные подписи, иконки и цвета кнопок исходящих сообщений.
 
-Если Telegram отклонил клавиатуру с цветами — запрос тут же повторяется без них; после нескольких отказов подряд
-цвета на 15 минут отключаются (как у иконок на кнопках)."""
+Слои независимы, чтобы иконки не зависели от платной «нового вида меню»:
+
+1. **иконки** (`button_icons`) — работают всегда, когда включены в админке;
+2. **бренд-подписи и цвета** (`client_cabinet`) — только в «новом виде меню»
+   (требуется лицензия `client_cabinet`). Внутри этого слоя иконки уже
+   применяются вместе с цветами.
+
+Если Telegram отклонил клавиатуру (у владельца бота нет Premium, набор
+недоступен), запрос повторяется обычными кнопками, а иконки и цвета по
+отдельности уходят на паузу, чтобы не повторять отказы каждым сообщением.
+"""
 import logging
 import re
 import time
@@ -15,41 +24,112 @@ logger = logging.getLogger(__name__)
 
 FAILS_TO_PAUSE = 3
 PAUSE_SECONDS = 900
-_state = {"fails": 0, "paused_until": 0.0}
+
+_state = {
+    "color_fails": 0,
+    "colors_paused_until": 0.0,
+    "icon_fails": 0,
+    "icons_paused_until": 0.0,
+}
+
+
+def _colors_paused() -> bool:
+    return time.monotonic() < _state["colors_paused_until"]
+
+
+def _icons_paused() -> bool:
+    return time.monotonic() < _state["icons_paused_until"]
+
+
+def _note_color_failure() -> None:
+    _state["color_fails"] += 1
+    if _state["color_fails"] >= FAILS_TO_PAUSE:
+        _state["colors_paused_until"] = time.monotonic() + PAUSE_SECONDS
+        _state["color_fails"] = 0
+        logger.warning(
+            "Цветные кнопки отклонены Telegram %s раза подряд — цвета отключены на %s мин.",
+            FAILS_TO_PAUSE, PAUSE_SECONDS // 60,
+        )
+
+
+def _note_icon_failure() -> None:
+    _state["icon_fails"] += 1
+    if _state["icon_fails"] >= FAILS_TO_PAUSE:
+        _state["icons_paused_until"] = time.monotonic() + PAUSE_SECONDS
+        _state["icon_fails"] = 0
+        logger.warning(
+            "Иконки на кнопках отклонены Telegram %s раза подряд — иконки отключены на %s мин. "
+            "Проверьте набор и Premium у владельца бота.",
+            FAILS_TO_PAUSE, PAUSE_SECONDS // 60,
+        )
+
+
+def reset_state() -> None:
+    """Сброс пауз и счётчиков — для тестов и админской диагностики."""
+    for key in _state:
+        _state[key] = 0 if "fails" in key else 0.0
 
 
 class ButtonColorsMiddleware(BaseRequestMiddleware):
     async def __call__(self, make_request, bot, method) -> Any:
-        colored = None
-        branded = None
-        try:
-            markup = getattr(method, "reply_markup", None)
-            if isinstance(markup, InlineKeyboardMarkup):
-                from bot.services import brand_buttons, client_cabinet, menu_style
-                if client_cabinet.enabled():
-                    # Единые подписи ECLIPSE применяются всегда; цвета — сверху, если Telegram их примет.
-                    branded = brand_buttons.normalize_markup(markup)
-                    new_markup = branded if time.monotonic() < _state["paused_until"] else menu_style.colorize(branded)
-                    if new_markup is not markup:
-                        colored = method.model_copy(update={"reply_markup": new_markup})
-        except Exception as e:  # noqa: BLE001
-            logger.debug("button colors middleware skipped: %s", e)
-        if colored is None:
+        original = getattr(method, "reply_markup", None)
+        if not isinstance(original, InlineKeyboardMarkup):
             return await make_request(bot, method)
+
         try:
-            result = await make_request(bot, colored)
+            from bot.services import brand_buttons, button_icons, client_cabinet, menu_style
+        except Exception as e:  # noqa: BLE001
+            logger.debug("button styling imports skipped: %s", e)
+            return await make_request(bot, method)
+
+        cabinet = False
+        branded = original
+        styled = original
+        icons_applied = False
+        try:
+            cabinet = client_cabinet.enabled()
+            if cabinet:
+                branded = brand_buttons.normalize_markup(original)
+                styled = branded
+                if not _colors_paused():
+                    colored = menu_style.colorize(branded)
+                    if colored is not branded:
+                        styled = colored
+                        icons_applied = True
+            # Иконки отдельным слоем: и без лицензии, и когда цвета на паузе.
+            if not icons_applied and button_icons.active() and not _icons_paused():
+                candidate = button_icons.style_markup(styled, button_icons.icon_map())
+                if candidate is not styled:
+                    styled = candidate
+                    icons_applied = True
+        except Exception as e:  # noqa: BLE001
+            logger.debug("button styling skipped: %s", e)
+            branded, styled, icons_applied = original, original, False
+
+        if styled is original:
+            return await make_request(bot, method)
+
+        styled_method = method.model_copy(update={"reply_markup": styled})
+        try:
+            result = await make_request(bot, styled_method)
         except TelegramBadRequest as e:
-            # Ошибка не про кнопки (нельзя править, нет текста, not modified) — повтор без цвета не поможет
+            # Ошибки не про кнопки (нельзя править, нет текста, not modified) не лечим повтором
             if not re.search(r"button|markup|style", str(e), re.I):
                 raise
-            logger.warning("Цветные кнопки отклонены Telegram (%s) — отправляю фирменные подписи без цвета", e)
-            _state["fails"] += 1
-            if _state["fails"] >= FAILS_TO_PAUSE:
-                _state["paused_until"] = time.monotonic() + PAUSE_SECONDS
-                _state["fails"] = 0
-            if branded is not None and branded is not markup:
-                fallback = method.model_copy(update={"reply_markup": branded})
-                return await make_request(bot, fallback)
+            logger.warning("Кнопки с оформлением отклонены Telegram (%s) — отправляю обычные", e)
+            if icons_applied:
+                _note_icon_failure()
+            if cabinet:
+                _note_color_failure()
+            if branded is not original:
+                try:
+                    return await make_request(bot, method.model_copy(update={"reply_markup": branded}))
+                except TelegramBadRequest:
+                    pass
             return await make_request(bot, method)
-        _state["fails"] = 0
+
+        if icons_applied:
+            _state["icon_fails"] = 0
+        if cabinet:
+            _state["color_fails"] = 0
         return result
