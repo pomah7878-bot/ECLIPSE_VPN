@@ -760,6 +760,10 @@ async def handle_ai_consult(request: web.Request) -> web.Response:
     telegram_id = _get_telegram_id(request)
     if not telegram_id:
         return web.json_response({"error": "unauthorized"}, status=401)
+    # Консультации тратят платные токены и поднимают админов — ограничиваем.
+    if not _rl_allowed(f"aiconsult:{telegram_id}", 30, 3600):
+        return web.json_response({"error": "rate_limited"}, status=429)
+    _rl_record(f"aiconsult:{telegram_id}")
     try:
         data = await request.json()
     except json.JSONDecodeError:
@@ -1069,9 +1073,12 @@ async def handle_tariffs_list(request: web.Request) -> web.Response:
     vpn_key_id_raw = request.query.get("vpn_key_id")
     if vpn_key_id_raw:
         try:
-            from database.requests import get_vpn_key_by_id
-            key = get_vpn_key_by_id(int(vpn_key_id_raw))
-            if key:
+            from database.requests import get_vpn_key_by_id, get_user_internal_id
+            key_id = int(vpn_key_id_raw)
+            key = get_vpn_key_by_id(key_id)
+            owner_id = get_user_internal_id(telegram_id)
+            # Чужой ключ не должен раскрывать тариф и отметку is_current.
+            if key and owner_id and int(key.get("user_id") or 0) == int(owner_id):
                 current_tariff_id = key.get("tariff_id")
         except (ValueError, TypeError):
             pass
@@ -1111,6 +1118,10 @@ async def handle_pay_create(request: web.Request) -> web.Response:
     """v1.329: оплата балансом в Mini App — повторное нажатие во время оформления
     (или сразу после успешной покупки) не создаёт второй заказ и второе списание."""
     telegram_id = _get_telegram_id(request)
+    if telegram_id and not _rl_allowed(f"paycreate:{telegram_id}", 20, 3600):
+        return web.json_response({"error": "rate_limited"}, status=429)
+    if telegram_id:
+        _rl_record(f"paycreate:{telegram_id}")
     try:
         data = await request.json()
     except Exception:
@@ -3342,9 +3353,13 @@ async def handle_public_tariffs(request: web.Request) -> web.Response:
     vpn_key_id_raw = request.query.get("vpn_key_id")
     if vpn_key_id_raw:
         try:
-            from database.requests import get_vpn_key_by_id
-            key = get_vpn_key_by_id(int(vpn_key_id_raw))
-            if key:
+            from database.requests import get_vpn_key_by_id, get_site_account_by_id
+            key_id = int(vpn_key_id_raw)
+            key = get_vpn_key_by_id(key_id)
+            account_id = _verify_session(request.cookies.get("site_session"))
+            account = get_site_account_by_id(account_id) if account_id else None
+            # Ключ чужого аккаунта не должен раскрывать тариф и is_current.
+            if key and account and _verify_key_belongs_to_account(key_id, account):
                 current_tariff_id = key.get("tariff_id")
         except (ValueError, TypeError):
             pass
@@ -6866,7 +6881,10 @@ async def handle_import(request: web.Request) -> web.Response:
 
     html = await asyncio.to_thread(lambda: open(import_path, encoding="utf-8").read())
     if install_code:
-        injection = f'<script>window.__ECLIPSE_HAPP_INSTALLID__={json.dumps(install_code)};</script>'
+        # «<» экранируем: значение приходит из внешнего сервиса и не должно
+        # уметь закрыть тег script.
+        safe_install = json.dumps(install_code).replace("<", "\\u003c")
+        injection = f'<script>window.__ECLIPSE_HAPP_INSTALLID__={safe_install};</script>'
         html = html.replace("<script>", injection + "\n<script>", 1)
     return web.Response(text=html, content_type="text/html")
 
