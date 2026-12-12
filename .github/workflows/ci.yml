@@ -99,6 +99,12 @@ jobs:
         run: |
           python -m unittest tests.test_web_security -v
 
+      # Регрессия аудита: если кто-то откатит CSRF, IDOR-проверку, блокировку
+      # автообновления или уведомления — CI это поймает.
+      - name: Audit regression sweep
+        run: |
+          python scripts/audit_sweep.py
+
       - name: Check for accidentally committed secrets
         run: |
           if find . -name "secrets.env" -not -name "*.example" | grep -q .; then
