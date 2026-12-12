@@ -102,6 +102,49 @@ class FakeMethod:
         return FakeMethod((update or {}).get("reply_markup", self.reply_markup))
 
 
+class PlainLabelTest(unittest.TestCase):
+    """Кнопки главного меню приходят без эмодзи — фирменный слой добавляет его по смыслу."""
+
+    CASES = {
+        "Мои ключи": "🔑",
+        "Подключиться": "⚡",
+        "Тарифы": "🛒",
+        "Пополнить": "💳",
+        "Пригласить": "👥",
+        "AI-помощник": "🤖",
+        "Новости": "📢",
+        "Сайт": "🌐",
+        "Приложение": "📱",
+        "Админ-панель": "🖥",
+        "На главную": "🏠",
+    }
+
+    def test_brand_layer_adds_emoji(self):
+        from bot.services import brand_buttons
+        for label, emoji in self.CASES.items():
+            got = brand_buttons.normalize_text(label, "")
+            prefix = got.split(" ", 1)[0].replace("\ufe0f", "")
+            self.assertEqual(prefix, emoji, label)
+            self.assertTrue(got.endswith(f" {label}"), label)
+
+    def test_plain_labels_get_icons(self):
+        from bot.services import brand_buttons
+        mapping = {emoji: str(1000 + i) for i, emoji in enumerate(sorted(set(self.CASES.values())))}
+        rows = [[InlineKeyboardButton(text=label, callback_data="x")] for label in self.CASES]
+        markup = InlineKeyboardMarkup(inline_keyboard=rows)
+        styled = bi.style_markup(brand_buttons.normalize_markup(markup), mapping)
+        for row, (label, emoji) in zip(styled.inline_keyboard, self.CASES.items()):
+            button = row[0]
+            self.assertEqual(button.text, label, f"подпись «{label}» должна остаться без эмодзи")
+            self.assertEqual(button.icon_custom_emoji_id, mapping[emoji], label)
+
+    def test_already_iconed_button_not_branded(self):
+        from bot.services import brand_buttons
+        button = InlineKeyboardButton(text="Мои ключи", callback_data="x", icon_custom_emoji_id="999")
+        markup = InlineKeyboardMarkup(inline_keyboard=[[button]])
+        self.assertIs(brand_buttons.normalize_markup(markup), markup)
+
+
 class MiddlewareTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         mw.reset_state()
@@ -128,6 +171,22 @@ class MiddlewareTest(unittest.IsolatedAsyncioTestCase):
         button = seen["markup"].inline_keyboard[0][0]
         self.assertEqual(button.icon_custom_emoji_id, "111")
         self.assertEqual(button.text, "Назад")
+
+    async def test_plain_label_styled_without_license(self):
+        """Реальный путь middleware: подпись без эмодзи получает иконку."""
+        seen = {}
+
+        async def make_request(bot, method):
+            seen["markup"] = method.reply_markup
+            return "sent"
+
+        markup = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="Мои ключи", callback_data="keys"),
+        ]])
+        await self._run(markup, make_request, cabinet=False)
+        button = seen["markup"].inline_keyboard[0][0]
+        self.assertEqual(button.text, "Мои ключи")
+        self.assertEqual(button.icon_custom_emoji_id, MAP["🔑"])
 
     async def test_no_style_when_icons_off(self):
         seen = {}

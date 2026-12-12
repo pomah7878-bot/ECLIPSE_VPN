@@ -277,6 +277,11 @@ def normalize_markup(markup):
     for row in markup.inline_keyboard:
         new_row = []
         for b in row:
+            # Кнопку с уже выставленной иконкой не трогаем: иначе к эмодзи
+            # добавится ещё и иконка, и в подписи останется лишний символ.
+            if getattr(b, "icon_custom_emoji_id", None):
+                new_row.append(b)
+                continue
             text = normalize_text(b.text or "", b.callback_data)
             if text != (b.text or ""):
                 b = b.model_copy(update={"text": text})
