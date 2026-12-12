@@ -135,6 +135,15 @@ check(
     "лимиты: ai-consult, pay/create, inbounds",
     "aiconsult:" in server and "paycreate:" in server and "inbounds:" in server,
 )
+check(
+    "ручка adblock клиентов зарегистрирована",
+    'add_get("/api/public/account/adblock"' in server
+    and 'add_post("/api/public/account/adblock"' in server,
+)
+check(
+    "CSRF не блокирует нативные клиенты",
+    "native_client" in server,
+)
 
 # ── Приватность и нагрузка ────────────────────────────────────────────────
 check(

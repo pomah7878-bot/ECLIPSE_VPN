@@ -307,6 +307,47 @@ def _resolve_account_id_for_request(request: web.Request, create: bool = True) -
     return account["id"] if account else None
 
 
+async def handle_public_account_adblock_get(request: web.Request) -> web.Response:
+    """GET /api/public/account/adblock — ad-списки аккаунта (общие для всех клиентов)."""
+    account_id = _resolve_account_id_for_request(request, create=False)
+    if not account_id:
+        return web.json_response({"ok": False, "message": "Сессия истекла"}, status=401)
+    from database.db_adblock import get_adblock
+    data = get_adblock(account_id)
+    return web.json_response({
+        "ok": True,
+        "enabled": data["enabled"] == "1",
+        "custom": data["custom"],
+        "imported": data["imported"],
+    })
+
+
+async def handle_public_account_adblock_post(request: web.Request) -> web.Response:
+    """POST /api/public/account/adblock — сохранить ad-списки аккаунта."""
+    account_id = _resolve_account_id_for_request(request, create=False)
+    if not account_id:
+        return web.json_response({"ok": False, "message": "Сессия истекла"}, status=401)
+    try:
+        payload = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "bad_json"}, status=400)
+    if not isinstance(payload, dict):
+        return web.json_response({"ok": False, "error": "bad_json"}, status=400)
+    from database.db_adblock import save_adblock
+    saved = save_adblock(
+        account_id,
+        enabled=bool(payload.get("enabled")),
+        custom=str(payload.get("custom") or ""),
+        imported=str(payload.get("imported") or ""),
+    )
+    return web.json_response({
+        "ok": True,
+        "enabled": saved["enabled"] == "1",
+        "custom": saved["custom"],
+        "imported": saved["imported"],
+    })
+
+
 # ============================================================
 # API handlers
 # ============================================================
@@ -3805,10 +3846,12 @@ def _is_trusted_app_request(request: web.Request) -> bool:
     from database.requests import get_setting
     secret = (get_setting("app_client_secret", "") or "").strip()
     if not secret:
-        # Секрета нет — заголовок X-Eclipse-App может подставить кто угодно.
-        # Безопасный по умолчанию ответ: капча обязательна. Режим совместимости
-        # для старых сборок включается явно (app_client_secret_compat=1).
-        return (get_setting("app_client_secret_compat", "") or "").strip() == "1"
+        # Секрета нет: заголовок может подставить кто угодно, но именно так
+        # работают все клиенты (Windows, Android и TV шлют только X-Eclipse-App).
+        # Требование капчи сломало бы пробный период в них, поэтому доверяем,
+        # а защиту включают осознанно: выдать ключ (/app_secret new) и включить
+        # enforce. Потребовать капчу всегда можно через app_client_secret_compat=0.
+        return (get_setting("app_client_secret_compat", "") or "1").strip() != "0"
     # Штатный порядок /app_secret: сначала новый ключ (проверка ещё выключена),
     # потом /app_secret enforce. Старые сборки без ключа работают только
     # до включения строгого режима.
@@ -7061,16 +7104,25 @@ async def csrf_middleware(request: web.Request, handler):
 
         source = request.headers.get("Origin") or request.headers.get("Referer") or ""
         if not source:
-            # Браузер присылает Origin для POST; без него запрос с cookie
-            # пришёл не из браузера страницы — отклоняем.
-            logger.warning("CSRF: %s %s с cookie-сессией без Origin/Referer", request.method, request.path)
-            return web.json_response({"error": "csrf"}, status=403)
-        parts = urlsplit(source)
-        origin = f"{parts.scheme}://{parts.netloc}".rstrip("/")
-        allowed = {a.rstrip("/") for a in _build_cors_allowed()}
-        if origin not in allowed and parts.netloc != request.host:
-            logger.warning("CSRF: отклонён %s %s, источник %s", request.method, request.path, source[:120])
-            return web.json_response({"error": "csrf"}, status=403)
+            # Браузер присылает Origin для изменяющих запросов. Его отсутствие —
+            # признак нативного клиента: приложения на Dart и Java работают по
+            # cookie, но Origin не шлют. Браузерная CSRF без Origin невозможна,
+            # поэтому пропускаем такие запросы только с заголовком клиента.
+            native_client = (
+                request.headers.get("X-Eclipse-App")
+                or request.headers.get("X-Eclipse-Platform")
+                or request.headers.get("X-HWID")
+            )
+            if not native_client:
+                logger.warning("CSRF: %s %s с cookie-сессией без Origin/Referer", request.method, request.path)
+                return web.json_response({"error": "csrf"}, status=403)
+        else:
+            parts = urlsplit(source)
+            origin = f"{parts.scheme}://{parts.netloc}".rstrip("/")
+            allowed = {a.rstrip("/") for a in _build_cors_allowed()}
+            if origin not in allowed and parts.netloc != request.host:
+                logger.warning("CSRF: отклонён %s %s, источник %s", request.method, request.path, source[:120])
+                return web.json_response({"error": "csrf"}, status=403)
     return await handler(request)
 
 
@@ -7337,6 +7389,8 @@ def create_web_app() -> web.Application:
     app.router.add_get("/api/public/account/session", handle_public_account_session)
     app.router.add_post("/api/public/account/avatar/set", handle_public_account_avatar_set)
     app.router.add_post("/api/public/account/avatar/reset", handle_public_account_avatar_reset)
+    app.router.add_get("/api/public/account/adblock", handle_public_account_adblock_get)
+    app.router.add_post("/api/public/account/adblock", handle_public_account_adblock_post)
     app.router.add_post("/api/public/account/telegram-link", handle_public_account_telegram_link)
     app.router.add_post("/api/public/account/phone-switch", handle_public_account_phone_switch)
     app.router.add_post("/api/public/account/phone-merge", handle_public_account_phone_merge)
