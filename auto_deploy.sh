@@ -30,6 +30,22 @@ log() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
 }
 
+# Уведомление владельцу в Telegram: сбой обновления больше не остаётся
+# только в логе на сервере. Токен — из secrets.env, получатель — из
+# AUTO_DEPLOY_NOTIFY_CHAT_ID или первая запись ADMIN_IDS в config.py.
+notify_admin() {
+    local text="$1" token chat
+    token=$(grep -m1 '^BOT_TOKEN=' "$REPO_DIR/secrets.env" 2>/dev/null | cut -d= -f2- | tr -d '\r"' | tr -d "'")
+    [ -z "$token" ] && return 0
+    chat=$(grep -m1 '^AUTO_DEPLOY_NOTIFY_CHAT_ID=' "$REPO_DIR/secrets.env" 2>/dev/null | cut -d= -f2- | tr -d '\r"' | tr -d "'")
+    if [ -z "$chat" ]; then
+        chat=$(grep -oE '^[[:space:]]+[0-9]{5,}' "$REPO_DIR/config.py" 2>/dev/null | head -1 | tr -dc '0-9')
+    fi
+    [ -z "$chat" ] && return 0
+    curl -s --max-time 10 -X POST "https://api.telegram.org/bot${token}/sendMessage" \
+        --data-urlencode "chat_id=${chat}" --data-urlencode "text=${text}" >/dev/null 2>&1 || true
+}
+
 restart_services() {
     RESTART_SINCE="$(date '+%Y-%m-%d %H:%M:%S')"
     systemctl restart eclipse-vpn 2>> "$LOG_FILE" || return 1
@@ -53,6 +69,7 @@ services_ok() {
 # Возврат на прошлый рабочий коммит. $2 = restart — ещё и перезапустить сервисы.
 rollback() {
     log "❌ $1 — откат на $(git rev-parse --short "$LOCAL_HEAD")"
+    notify_admin "❌ Автообновление: $1. Откат на $(git rev-parse --short "$LOCAL_HEAD"). Подробности: /root/backups/auto_deploy.log"
     echo "$REMOTE_HEAD" > "$BAD_FILE"
     git reset --hard "$LOCAL_HEAD" >> "$LOG_FILE" 2>&1
     if [ "$2" == "restart" ]; then
@@ -81,7 +98,19 @@ if [ -n "$(git status --porcelain)" ]; then
     exit 0
 fi
 
-git fetch "$REMOTE" "$BRANCH" --quiet
+FETCH_OK=0
+for attempt in 1 2 3; do
+    if git fetch "$REMOTE" "$BRANCH" --quiet >> "$LOG_FILE" 2>&1; then
+        FETCH_OK=1
+        break
+    fi
+    sleep $((attempt * 5))
+done
+if [ "$FETCH_OK" != "1" ]; then
+    log "❌ git fetch не удался после трёх попыток — проверьте сеть и доступ к GitHub"
+    notify_admin "❌ Автообновление: не удалось получить обновления с GitHub после трёх попыток. Бот не изменён."
+    exit 0
+fi
 
 LOCAL_HEAD=$(git rev-parse HEAD)
 REMOTE_HEAD=$(git rev-parse "$REMOTE/$BRANCH")
@@ -102,6 +131,7 @@ git log --oneline "$LOCAL_HEAD..$REMOTE_HEAD" >> "$LOG_FILE" 2>&1
 
 if ! git merge --ff-only "$REMOTE/$BRANCH" >> "$LOG_FILE" 2>&1; then
     log "❌ git merge --ff-only не удался (история разошлась?) — автообновление остановлено, разберитесь вручную"
+    notify_admin "⚠️ Автообновление остановлено: история git разошлась. Нужен ручной разбор на сервере."
     exit 1
 fi
 
@@ -136,3 +166,4 @@ fi
 
 rm -f "$BAD_FILE"
 log "Автообновление завершено."
+notify_admin "✅ Автообновление: бот обновлён до $(git rev-parse --short HEAD)"

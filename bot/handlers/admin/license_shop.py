@@ -71,10 +71,10 @@ async def show_license_tariffs(message: Message, user_id: int):
     from database.db_licenses import get_active_license_tariffs
 
     from bot.services.license_trial import trial_enabled, trial_days
-    from database.db_licenses import has_used_trial
+    from database.db_licenses import has_used_license_trial
 
     tariffs = get_active_license_tariffs()
-    offer_days = trial_days() if (trial_enabled() and not has_used_trial(user_id)) else None
+    offer_days = trial_days() if (trial_enabled() and not has_used_license_trial(user_id)) else None
     if not tariffs and not offer_days:
         await message.answer("😔 Пока нет доступных тарифов на лицензию. Обратитесь к администратору напрямую.")
         return
