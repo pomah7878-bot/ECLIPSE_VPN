@@ -137,6 +137,11 @@ check(
 )
 
 # ── Приватность и нагрузка ────────────────────────────────────────────────
+check(
+    "гео-запрос идёт только по https",
+    "http://ip-api.com" not in server and "https://ipwho.is/" in server,
+)
+check("IP проверяется перед подстановкой в URL", "ipaddress.ip_address(ip)" in server)
 check("адреса серверов не отдаются браузеру", "detailed_targets" in server)
 check("пинги кэшируются", "_PING_CACHE_TTL" in server)
 check(

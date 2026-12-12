@@ -3742,12 +3742,22 @@ async def handle_public_connection_status(request: web.Request) -> web.Response:
     result = {"ip": ip, "protected": protected, "country": None, "city": None}
 
     if not protected and ip and ip != "unknown":
+        # IP приходит из заголовка и подставляется в URL — сверяем, что это
+        # действительно IP, а не путь или параметры запроса.
+        import ipaddress
+        try:
+            ipaddress.ip_address(ip)
+        except ValueError:
+            ip = ""
+    if not protected and ip:
         try:
             import aiohttp
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=3)) as session:
-                async with session.get(f"http://ip-api.com/json/{ip}?fields=status,country,city") as resp:
+                # Только https: по открытому http IP клиента уходил бы к
+                # стороннему сервису открытым текстом.
+                async with session.get(f"https://ipwho.is/{ip}") as resp:
                     data = await resp.json()
-                    if data.get("status") == "success":
+                    if data.get("success"):
                         result["country"] = data.get("country")
                         result["city"] = data.get("city")
         except Exception as e:
