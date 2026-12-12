@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [ main ]
 
+# Новый пуш в ту же ветку отменяет предыдущий прогон: экономит минуты и
+# не держит устаревшие проверки зелёными.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -43,6 +49,32 @@ jobs:
           print('bot.handlers.admin: импорт прошёл успешно, включая всю цепочку роутеров')
           "
 
+      # Миграции — самый частый источник проблем у уже установленных ботов:
+      # проверяем, что на пустой базе схема доезжает до LATEST_VERSION.
+      - name: Migrations on a clean database
+        env:
+          SUPPORT_API_TOKEN: "dummy_ci_token_for_syntax_check_only"
+          ECLIPSE_DB_PATH: "/tmp/ci_clean.db"
+        run: |
+          python - <<'PY'
+          import os
+          import sqlite3
+          import sys
+
+          sys.path.insert(0, ".")
+          from database.migrations import LATEST_VERSION, get_current_version, run_migrations
+
+          run_migrations()
+          conn = sqlite3.connect(os.environ["ECLIPSE_DB_PATH"])
+          names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          required = {"users", "vpn_keys", "site_accounts", "payments", "anonymous_purchases"}
+          missing = required - names
+          assert not missing, f"нет таблиц: {sorted(missing)}"
+          current = get_current_version()
+          assert current == LATEST_VERSION, f"схема {current}, ожидалась {LATEST_VERSION}"
+          print(f"Схема v{LATEST_VERSION}, таблиц: {len(names)}")
+          PY
+
       - name: Subscription hotfix regression tests
         run: |
           python -m unittest tests.test_subscription_hotfix -v
@@ -55,6 +87,14 @@ jobs:
         run: |
           python -m unittest tests.test_backup_crypto -v
 
+      - name: Panel sync safety tests
+        run: |
+          python -m unittest tests.test_panel_sync -v
+
+      - name: Background supervisor tests
+        run: |
+          python -m unittest tests.test_supervisor -v
+
       - name: Check for accidentally committed secrets
         run: |
           if find . -name "secrets.env" -not -name "*.example" | grep -q .; then
@@ -62,3 +102,23 @@ jobs:
             exit 1
           fi
           echo "Секретных файлов в репозитории не обнаружено"
+
+  # Скрипты установки и обновления ломаются молча: их не проверяла ни одна
+  # джоба. Синтаксис + shellcheck уровня error.
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bash syntax check
+        run: |
+          set -e
+          for script in install.sh auto_deploy.sh deploy.sh start_all.sh free_port.sh backup_db.sh start_ai_service.sh; do
+            bash -n "$script"
+            echo "синтаксис ок: $script"
+          done
+
+      - name: ShellCheck (errors only)
+        run: |
+          shellcheck --version
+          shellcheck -S error install.sh auto_deploy.sh deploy.sh start_all.sh free_port.sh backup_db.sh start_ai_service.sh
