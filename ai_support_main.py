@@ -1821,10 +1821,17 @@ SYSTEM_PROMPT = """Ты AI-ассистент поддержки %BRAND_NAME% VP
 async def _periodic_cleanup():
     while True:
         await asyncio.sleep(600)
-        removed = _cleanup_old_history()
-        if removed:
-            logger.info(f"Удалено устаревших записей истории: {removed}")
-        _cleanup_search_cache()
+        try:
+            removed = _cleanup_old_history()
+            if removed:
+                logger.info(f"Удалено устаревших записей истории: {removed}")
+            _cleanup_search_cache()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Одна ошибка SQLite («database is locked») раньше навсегда
+            # останавливала очистку истории — теперь просто ждём следующий круг.
+            logger.exception("Периодическая очистка истории не удалась")
 
 async def _warmup_knowledge_base_model():
     """Прогревает модель эмбеддингов сразу при старте сервиса — иначе

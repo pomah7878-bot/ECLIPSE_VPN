@@ -279,6 +279,31 @@ async def on_shutdown(bot: Bot):
     logger.info("✅ Бот остановлен")
 
 
+
+def _supervise_background(name: str, factory, *, initial_delay: float = 5) -> "asyncio.Task":
+    """Запускает фоновую задачу под надзором.
+
+    Раньше падение любой задачи (битый импорт внутри корутины, ошибка SQLite)
+    молча убивало её до перезапуска бота: в логах не было исключения, а
+    планировщик просто переставал работать. Теперь исключение логируется,
+    задача перезапускается с растущей паузой (5 → 300 секунд).
+    """
+    async def _runner():
+        delay = initial_delay
+        while True:
+            try:
+                await factory()
+                logger.warning("Фоновая задача «%s» завершилась — перезапускаю", name)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Фоновая задача «%s» упала — перезапущу через %s с", name, delay)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 300)
+
+    return asyncio.create_task(_runner(), name=f"supervised:{name}")
+
+
 async def main():
     """The main function of launching the bot."""
     # Importing a custom session with fallback for Markdown errors
@@ -404,30 +429,46 @@ async def main():
     
 
     
-    # Launch the daily task scheduler (statistics + backups)
-    daily_tasks = asyncio.create_task(run_daily_tasks(bot))
-    # Launch the update check scheduler
-    update_tasks = asyncio.create_task(run_update_check_scheduler(bot))
-    # Launch the traffic synchronization scheduler (every 5 minutes)
-    traffic_tasks = asyncio.create_task(run_traffic_sync_scheduler(bot))
-    payment_check_tasks = asyncio.create_task(run_payment_auto_check_scheduler(bot))
-    anonymous_payment_check_tasks = asyncio.create_task(run_anonymous_payment_auto_check_scheduler(bot))
-    channel_posts_tasks = asyncio.create_task(run_channel_posts_scheduler(bot))
-    duplicate_detection_tasks = asyncio.create_task(run_duplicate_detection_scheduler(bot))
+    # Все фоновые задачи идут под надзором: падение одной не останавливает
+    # остальные и не теряется в логах.
     from bot.services.device_limit_notify import run_ip_limit_scheduler
-    ip_limit_tasks = asyncio.create_task(run_ip_limit_scheduler(bot))
-    license_check_tasks = asyncio.create_task(run_license_check_scheduler(bot))
-    license_purchase_tasks = asyncio.create_task(run_license_purchase_sweeper(bot))
     from bot.services.creator_chat import run_creator_chat_poller
-    creator_chat_tasks = asyncio.create_task(run_creator_chat_poller(bot))
     from bot.services.help_orders import run_help_payment_sweeper
-    help_sweep_tasks = asyncio.create_task(run_help_payment_sweeper())
     from bot.services.cdn import run_cdn_scheduler
-    cdn_tasks = asyncio.create_task(run_cdn_scheduler(bot))
     from bot.services.health_alerts import run_health_alert_scheduler
-    health_alert_tasks = asyncio.create_task(run_health_alert_scheduler(bot))
-    webapp_task = asyncio.create_task(
-        run_webapp(host="127.0.0.1", port=3000)
+
+    daily_tasks = _supervise_background("daily", lambda: run_daily_tasks(bot))
+    update_tasks = _supervise_background("updates", lambda: run_update_check_scheduler(bot))
+    traffic_tasks = _supervise_background("traffic", lambda: run_traffic_sync_scheduler(bot))
+    payment_check_tasks = _supervise_background(
+        "payments", lambda: run_payment_auto_check_scheduler(bot)
+    )
+    anonymous_payment_check_tasks = _supervise_background(
+        "anon-payments", lambda: run_anonymous_payment_auto_check_scheduler(bot)
+    )
+    channel_posts_tasks = _supervise_background(
+        "channel-posts", lambda: run_channel_posts_scheduler(bot)
+    )
+    duplicate_detection_tasks = _supervise_background(
+        "duplicates", lambda: run_duplicate_detection_scheduler(bot)
+    )
+    ip_limit_tasks = _supervise_background("ip-limit", lambda: run_ip_limit_scheduler(bot))
+    license_check_tasks = _supervise_background(
+        "license-check", lambda: run_license_check_scheduler(bot)
+    )
+    license_purchase_tasks = _supervise_background(
+        "license-purchase", lambda: run_license_purchase_sweeper(bot)
+    )
+    creator_chat_tasks = _supervise_background(
+        "creator-chat", lambda: run_creator_chat_poller(bot)
+    )
+    help_sweep_tasks = _supervise_background("help-sweep", lambda: run_help_payment_sweeper())
+    cdn_tasks = _supervise_background("cdn", lambda: run_cdn_scheduler(bot))
+    health_alert_tasks = _supervise_background(
+        "health-alerts", lambda: run_health_alert_scheduler(bot)
+    )
+    webapp_task = _supervise_background(
+        "webapp", lambda: run_webapp(host="127.0.0.1", port=3000)
     )
     background_tasks = [daily_tasks, update_tasks, traffic_tasks, payment_check_tasks, anonymous_payment_check_tasks, channel_posts_tasks, duplicate_detection_tasks, ip_limit_tasks, license_check_tasks, license_purchase_tasks, creator_chat_tasks, help_sweep_tasks, cdn_tasks, health_alert_tasks, webapp_task]
     
