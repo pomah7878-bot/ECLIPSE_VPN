@@ -25,7 +25,9 @@ BAD_FILE="${BAD_FILE:-/root/backups/auto_deploy.bad}"
 LOCK_FILE="${LOCK_FILE:-/tmp/eclipse_auto_deploy.lock}"
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then
-    log "⏳ Автообновление уже выполняется другим процессом — выхожу"
+    # Пишем напрямую: блокировка стоит до объявления log(),
+    # зависимость от порядка объявлений здесь не нужна.
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] ⏳ Автообновление уже выполняется другим процессом — выхожу" >> "$LOG_FILE"
     exit 0
 fi
 PY="${PY:-$REPO_DIR/venv/bin/python}"
