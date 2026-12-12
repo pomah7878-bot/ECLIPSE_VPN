@@ -564,7 +564,7 @@ def count_recent_trials_by_ip(ip: str, within_days: int = 30) -> int:
         ).fetchone()[0]
 
 
-def has_used_trial(telegram_id: int) -> bool:
+def has_used_license_trial(telegram_id: int) -> bool:
     with get_db() as conn:
         return conn.execute("SELECT 1 FROM license_trials WHERE telegram_id = ?", (telegram_id,)).fetchone() is not None
 
