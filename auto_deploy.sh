@@ -35,9 +35,16 @@ log() {
 # AUTO_DEPLOY_NOTIFY_CHAT_ID или первая запись ADMIN_IDS в config.py.
 notify_admin() {
     local text="$1" token chat
-    token=$(grep -m1 '^BOT_TOKEN=' "$REPO_DIR/secrets.env" 2>/dev/null | cut -d= -f2- | tr -d '\r"' | tr -d "'")
+    # Разбор secrets.env без tr: чистый bash, чтобы не терять символы токена.
+    token=$(grep -m1 '^BOT_TOKEN=' "$REPO_DIR/secrets.env" 2>/dev/null | cut -d= -f2-)
+    token="${token%$'\r'}"
+    token="${token#\"}"; token="${token%\"}"
+    token="${token#\'}"; token="${token%\'}"
     [ -z "$token" ] && return 0
-    chat=$(grep -m1 '^AUTO_DEPLOY_NOTIFY_CHAT_ID=' "$REPO_DIR/secrets.env" 2>/dev/null | cut -d= -f2- | tr -d '\r"' | tr -d "'")
+    chat=$(grep -m1 '^AUTO_DEPLOY_NOTIFY_CHAT_ID=' "$REPO_DIR/secrets.env" 2>/dev/null | cut -d= -f2-)
+    chat="${chat%$'\r'}"
+    chat="${chat#\"}"; chat="${chat%\"}"
+    chat="${chat#\'}"; chat="${chat%\'}"
     if [ -z "$chat" ]; then
         chat=$(grep -oE '^[[:space:]]+[0-9]{5,}' "$REPO_DIR/config.py" 2>/dev/null | head -1 | tr -dc '0-9')
     fi
