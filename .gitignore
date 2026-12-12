@@ -67,3 +67,16 @@ bot/webapp/static/posts/
 
 # файлы подтверждения прав на сайт (Яндекс Вебмастер, Google Search Console)
 site_verification/
+
+# Посторонние файлы рабочей папки: личные бэкапы и исходники других проектов.
+# Добавлено после случая, когда git add -A едва не закоммитил 4,5 ГБ бэкапа телефона
+# вместе с исходниками code-qr-pro. Эти файлы к VPN-боту не относятся.
+/PhoneBackup-*/
+/.tmptest/
+/code-qr-src/
+/code-qr-pro.zip
+/reference-code-qr.js
+/reference-code-qr/
+/setup_ru_voice.ps1
+/*.apk
+/database/marketplace_documents/
