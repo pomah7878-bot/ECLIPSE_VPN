@@ -92,7 +92,7 @@ def rollback_code(sha: str) -> Tuple[bool, str]:
 
 
 def _fingerprint(rel: str) -> str:
-    return hashlib.sha1(rel.encode("utf-8")).hexdigest()[:8]
+    return hashlib.sha1(rel.encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
 
 
 def list_db_backups() -> List[Dict]:

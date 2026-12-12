@@ -880,7 +880,7 @@ def _extension_setting_cancel_kb(extension_id: str):
 
 def _extension_ui_token(kind: str, extension_id: str, field_key: str = '', value: object = None) -> str:
     raw = f'{kind}|{extension_id}|{field_key}|{repr(value)}'
-    token = hashlib.sha1(raw.encode('utf-8')).hexdigest()[:14]
+    token = hashlib.sha1(raw.encode('utf-8'), usedforsecurity=False).hexdigest()[:14]
     _EXTENSION_UI_TOKENS[token] = {
         'kind': kind,
         'extension_id': extension_id,

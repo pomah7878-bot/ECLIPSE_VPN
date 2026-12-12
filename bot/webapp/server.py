@@ -2858,7 +2858,10 @@ async def handle_happ_subscription(request: web.Request) -> web.Response:
                 try:
                     _pk = 'routing_published' if routing_variant == 'smart' else f'routing_published_{routing_variant}'
                     _ts = _j.loads(_gs(_pk, '') or '{}').get('ts', '')
-                    _dev = hashlib.sha1(f"{sub_id}:{forward_headers.get('X-HWID', '')}".encode()).hexdigest()[:12]
+                    _dev = hashlib.sha1(
+        f"{sub_id}:{forward_headers.get('X-HWID', '')}".encode(),
+        usedforsecurity=False,
+    ).hexdigest()[:12]
                     _all = _j.loads(_gs('routing_devices', '') or '{}')
                     if 'ts' in _all:  # формат до 1.388: один счётчик без вариантов
                         _all = {}

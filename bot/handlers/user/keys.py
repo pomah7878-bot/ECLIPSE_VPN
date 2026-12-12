@@ -1692,7 +1692,7 @@ async def import_eclipse_handler(callback: CallbackQuery):
 
 def _connection_tag(item: dict) -> str:
     import hashlib
-    return hashlib.md5((item.get('link') or '').encode('utf-8')).hexdigest()[:8]
+    return hashlib.md5((item.get('link') or '').encode('utf-8'), usedforsecurity=False).hexdigest()[:8]
 
 
 def _clean_connection_name(ib: dict, key: dict, host: str = '') -> str:
