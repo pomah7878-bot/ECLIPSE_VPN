@@ -99,6 +99,10 @@ jobs:
         run: |
           python -m unittest tests.test_web_security -v
 
+      - name: Button icons tests (branding)
+        run: |
+          python -m unittest tests.test_button_icons -v
+
       # Регрессия аудита: если кто-то откатит CSRF, IDOR-проверку, блокировку
       # автообновления или уведомления — CI это поймает.
       - name: Audit regression sweep

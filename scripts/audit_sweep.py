@@ -145,6 +145,21 @@ check(
     "native_client" in server,
 )
 
+# ── Фирменные иконки ──────────────────────────────────────────────────────
+brand_mw = text("bot/middlewares/button_colors.py")
+check(
+    "иконки применяются без лицензии",
+    "button_icons.style_markup" in brand_mw and "not icons_applied" in brand_mw,
+)
+check(
+    "откат на обычные кнопки при отказе Telegram",
+    "_note_icon_failure" in brand_mw and "reset_state" in brand_mw,
+)
+check(
+    "админский предпросмотр иконок",
+    "admin_btn_icons_preview" in text("bot/handlers/admin/main_view.py"),
+)
+
 # ── Приватность и нагрузка ────────────────────────────────────────────────
 check(
     "гео-запрос идёт только по https",

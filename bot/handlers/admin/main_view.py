@@ -102,7 +102,8 @@ def _kb(view: str) -> InlineKeyboardMarkup:
             text=('🟢 Иконки на кнопках — выключить' if bi.is_enabled() else '⚪ Иконки на кнопках — включить'),
             callback_data='admin_btn_icons_toggle',
         )],
-        [InlineKeyboardButton(text='📦 Набор иконок', callback_data='admin_btn_icons_pack')],
+        [InlineKeyboardButton(text='📦 Набор иконок', callback_data='admin_btn_icons_pack'),
+         InlineKeyboardButton(text='👁 Проверить', callback_data='admin_btn_icons_preview')],
         [back_button('admin_bot_settings'), home_button()],
     ])
 
@@ -182,6 +183,37 @@ async def cb_icons_toggle(callback: CallbackQuery):
     bi.set_enabled(new)
     await _show(callback)
     await callback.answer('✅ Иконки ' + ('включены' if new else 'выключены'))
+
+
+@router.callback_query(F.data == 'admin_btn_icons_preview')
+async def cb_icons_preview(callback: CallbackQuery):
+    """Показывает, как выглядят кнопки с выбранным набором иконок."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer('⛔ Доступ запрещён', show_alert=True)
+        return
+    from bot.services import button_icons as bi
+    icons = bi.icon_map()
+    if not icons:
+        await callback.answer('Сначала выберите набор иконок: кнопка «📦 Набор иконок»', show_alert=True)
+        return
+    # Кнопки отправляем с обычными эмодзи: иконки подставит тот же middleware,
+    # который оформляет сообщения бота. Так предпросмотр проверяет реальный путь.
+    samples = list(icons)[:6]
+    rows, row = [], []
+    for emoji in samples:
+        row.append(InlineKeyboardButton(text=f'{emoji} Пример', callback_data='admin_bot_settings'))
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    await callback.message.answer(
+        '👁 <b>Предпросмотр иконок</b>\n\n'
+        'Так кнопки выглядят с выбранным набором. Если вместо иконок обычные эмодзи — '
+        'Telegram не принимает набор: нужен Telegram Premium у владельца бота или другой набор.',
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+    )
+    await callback.answer()
 
 
 @router.callback_query(F.data == 'admin_btn_icons_pack')

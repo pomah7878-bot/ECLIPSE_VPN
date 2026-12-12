@@ -332,10 +332,9 @@ async def main():
     from bot.middlewares.menu_width import MenuWidthMiddleware
     bot.session.middleware(MenuWidthMiddleware())
 
-    # Иконки на кнопках теперь встроены в menu_style (вместе с фирменными подписями и цветами),
-    # чтобы кастомный emoji-пак не дублировался и работал даже при паузе цветов.
-    # from bot.middlewares.button_icons import ButtonIconsMiddleware
-    # bot.session.middleware(ButtonIconsMiddleware())
+    # Фирменные иконки, подписи и цвета кнопок — один слой (bot/middlewares/button_colors.py):
+    # иконки применяются всегда, когда включены; подписи и цвета — при «новом виде меню».
+    # Отдельный ButtonIconsMiddleware больше не нужен: иначе иконки накладывались бы дважды.
 
     # Цвета кнопок «нового вида меню» (лицензия client_cabinet, включается в «Настройки бота → Новый вид меню»)
     from bot.middlewares.button_colors import ButtonColorsMiddleware
