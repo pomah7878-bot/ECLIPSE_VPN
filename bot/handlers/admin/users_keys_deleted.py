@@ -177,14 +177,34 @@ async def on_sync_deleted_panel_ask(callback: CallbackQuery):
     await callback.answer()
 
 
-async def cleanup_orphaned_panel_clients() -> dict:
-    """
-    Основная логика очистки панели от 'осиротевших' клиентов (user_*, которых
-    нет в БД бота). Вынесена отдельно от Telegram-обработчика, чтобы её можно
-    было запускать и вручную (кнопка админа), и по расписанию (планировщик).
+def _bot_client_user_id(email: str) -> int | None:
+    """Достаёт id пользователя из email клиента, созданного ботом: user_<id>."""
+    if not email:
+        return None
+    lowered = email.strip().lower()
+    if not lowered.startswith("user_"):
+        return None
+    tail = lowered[len("user_"):]
+    digits = ""
+    for ch in tail:
+        if ch.isdigit():
+            digits += ch
+        else:
+            break
+    return int(digits) if digits else None
 
-    Returns:
-        dict со статистикой: deleted_count, errors_count, failed_servers
+
+async def collect_orphaned_panel_clients() -> dict:
+    """Собирает клиентов панели, которых нет в БД бота, и делит их на две группы.
+
+    Ничего не удаляет — только читает панель и базу.
+
+    * ``deletable`` — email вида ``user_<id>``, и такого пользователя в боте нет:
+      это мусор, его можно удалить.
+    * ``protected`` — email указывает на существующего пользователя, а записи
+      ключа в базе нет. Такое обычно означает потерянную запись у оплаченного
+      клиента: удаление отнимет доступ. Таких клиентов никогда не удаляем
+      автоматически, только показываем администратору.
     """
     servers = get_active_servers()
 
@@ -193,11 +213,13 @@ async def cleanup_orphaned_panel_clients() -> dict:
         rows = conn.execute(
             "SELECT LOWER(panel_email) as email FROM vpn_keys WHERE panel_email IS NOT NULL"
         ).fetchall()
+        user_rows = conn.execute("SELECT id FROM users").fetchall()
     db_emails_all = {r['email'] for r in rows}
+    known_user_ids = {int(r['id']) for r in user_rows}
 
-    deleted_count = 0
-    errors_count = 0
-    failed_servers = []
+    deletable: list[dict] = []
+    protected: list[dict] = []
+    failed_servers: list[dict] = []
 
     for server in servers:
         try:
@@ -210,50 +232,207 @@ async def cleanup_orphaned_panel_clients() -> dict:
                 clients = settings.get('clients', [])
 
                 for cl in clients:
-                    cl_email = cl.get('email', '')
-                    if cl_email.lower().startswith('user_') and cl_email.lower() not in db_emails_all:
-                        try:
-                            client_uuid = cl.get('id') or cl.get('password')
-                            await client.delete_client(inbound_id, client_uuid)
-                            deleted_count += 1
-                            logger.info(f"Очистка панели: удалён сирота {cl_email} с {server['name']}")
-                        except Exception as e:
-                            logger.error(f"Очистка панели: ошибка удаления {cl_email}: {e}")
-                            errors_count += 1
+                    cl_email = cl.get('email', '') or ''
+                    lowered = cl_email.lower()
+                    if not lowered.startswith('user_') or lowered in db_emails_all:
+                        continue
+                    user_id = _bot_client_user_id(cl_email)
+                    item = {
+                        'server_id': server['id'],
+                        'server_name': server.get('name') or str(server['id']),
+                        'inbound_id': inbound_id,
+                        'email': cl_email,
+                        'uuid': cl.get('id') or cl.get('password'),
+                        'user_id': user_id,
+                    }
+                    if user_id is not None and user_id in known_user_ids:
+                        protected.append(item)
+                    else:
+                        deletable.append(item)
 
         except Exception as e:
             logger.error(f"Очистка панели: ошибка связи с {server['name']}: {e}")
-            errors_count += 1
+            failed_servers.append({'id': server['id'], 'name': server['name']})
+
+    return {
+        'deletable': deletable,
+        'protected': protected,
+        'failed_servers': failed_servers,
+    }
+
+
+def _write_orphan_log(items: list[dict]) -> str:
+    """Пишет список удаляемых клиентов в logs/, чтобы удаление можно было отменить вручную."""
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    project_root = Path(__file__).resolve().parents[3]
+    logs_dir = project_root / 'logs'
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    path = logs_dir / f'panel_orphans_{stamp}.txt'
+    lines = [
+        '# Клиенты панели, удалённые как сироты. Для восстановления потребуются',
+        '# server/inbound/uuid и настройки клиента из панели.',
+        f'# время (UTC): {stamp}',
+    ]
+    for item in items:
+        lines.append(
+            f"server={item['server_name']} inbox={item['inbound_id']} "
+            f"email={item['email']} uuid={item['uuid']}"
+        )
+    path.write_text("\n".join(lines) + "\n", encoding='utf-8')
+    return str(path)
+
+
+async def delete_orphaned_panel_clients(items: list[dict]) -> dict:
+    """Удаляет ровно переданных клиентов-сирот; защищённых не трогает никогда."""
+    if not items:
+        return {'deleted_count': 0, 'errors_count': 0, 'failed_servers': [], 'log_path': ''}
+
+    log_path = _write_orphan_log(items)
+
+    by_server: dict[int, list[dict]] = {}
+    for item in items:
+        by_server.setdefault(int(item['server_id']), []).append(item)
+
+    servers = {int(s['id']): s for s in get_active_servers()}
+    deleted_count = 0
+    errors_count = 0
+    failed_servers: list[dict] = []
+
+    for server_id, server_items in by_server.items():
+        server = servers.get(server_id)
+        if not server:
+            failed_servers.append({'id': server_id, 'name': str(server_id)})
+            continue
+        try:
+            client = get_client_from_server_data(server)
+            for item in server_items:
+                try:
+                    await client.delete_client(item['inbound_id'], item['uuid'])
+                    deleted_count += 1
+                    logger.info(
+                        "Очистка панели: удалён сирота %s с %s", item['email'], item['server_name']
+                    )
+                except Exception as e:
+                    logger.error(f"Очистка панели: ошибка удаления {item['email']}: {e}")
+                    errors_count += 1
+        except Exception as e:
+            logger.error(f"Очистка панели: ошибка связи с {server['name']}: {e}")
             failed_servers.append({'id': server['id'], 'name': server['name']})
 
     return {
         'deleted_count': deleted_count,
         'errors_count': errors_count,
         'failed_servers': failed_servers,
+        'log_path': log_path,
     }
+
+
+async def cleanup_orphaned_panel_clients() -> dict:
+    """Совместимость с планировщиком: собрать сирот и удалить только безопасных.
+
+    Возвращает ``deleted_count``, ``errors_count``, ``failed_servers`` и
+    ``protected_count`` — сколько клиентов реальных пользователей не тронуто.
+    """
+    found = await collect_orphaned_panel_clients()
+    stats = await delete_orphaned_panel_clients(found['deletable'])
+    stats['protected_count'] = len(found['protected'])
+    if found['failed_servers']:
+        stats['failed_servers'] = (stats.get('failed_servers') or []) + [
+            fs for fs in found['failed_servers']
+            if fs not in (stats.get('failed_servers') or [])
+        ]
+    return stats
+
+
+@router.callback_query(F.data == 'admin_sync_deleted_panel_ask')
+@regular_panel_operation
+async def on_sync_deleted_panel_ask(callback: CallbackQuery):
+    """Предпросмотр: что именно будет удалено с панели, до удаления."""
+    await safe_edit_or_send(
+        callback.message,
+        "🔍 <b>Сверка панели и базы</b>\n\nЧитаю списки клиентов, ничего не меняю. Подождите."
+    )
+
+    found = await collect_orphaned_panel_clients()
+    deletable = found['deletable']
+    protected = found['protected']
+
+    if not deletable and not protected:
+        await safe_edit_or_send(
+            callback.message,
+            "✅ <b>Расхождений нет</b>\n\nНа панелях нет клиентов, которых не было бы в базе.",
+            reply_markup=sync_deleted_menu_kb(),
+        )
+        await callback.answer()
+        return
+
+    examples = "\n".join(f"• <code>{item['email']}</code> — {item['server_name']}" for item in deletable[:5])
+    protected_examples = "\n".join(
+        f"• <code>{item['email']}</code> — {item['server_name']}, пользователь #{item['user_id']}"
+        for item in protected[:5]
+    )
+
+    parts = ["🧹 <b>Сверка панели и базы</b>\n"]
+    if deletable:
+        parts.append(f"Можно удалить: <b>{len(deletable)}</b> (клиент не найден в базе)")
+        if examples:
+            parts.append(examples)
+    else:
+        parts.append("Удалять нечего: потерянных клиентов нет.")
+
+    if protected:
+        parts.append(
+            f"\n⚠️ <b>Не будут тронуты: {len(protected)}</b> — это ключи существующих "
+            f"пользователей, у которых пропала запись в базе. Удаление отняло бы у них доступ."
+        )
+        if protected_examples:
+            parts.append(protected_examples)
+
+    if deletable:
+        parts.append("\nПеред удалением список сохраняется в <code>logs/panel_orphans_*.txt</code>.")
+        markup = sync_deleted_panel_confirm_kb()
+    else:
+        markup = sync_deleted_menu_kb()
+
+    await safe_edit_or_send(callback.message, "\n\n".join(parts), reply_markup=markup)
+    await callback.answer()
 
 
 @router.callback_query(F.data == 'admin_sync_deleted_panel_confirm')
 @regular_panel_operation
 async def on_sync_deleted_panel_confirm(callback: CallbackQuery):
-    """Removing 'orphaned' keys from VPN servers (ручной запуск админом)."""
+    """Удаление сирот с панели: удаляются только те, кого нет среди пользователей бота."""
     await safe_edit_or_send(
         callback.message,
         "⏳ <b>Очистка панели: собираю данные...</b>\n\nПожалуйста, подождите."
     )
 
-    stats = await cleanup_orphaned_panel_clients()
+    found = await collect_orphaned_panel_clients()
+    stats = await delete_orphaned_panel_clients(found['deletable'])
 
     text_append = ""
     if stats['failed_servers']:
-        failed_names = ", ".join([f"<b>{fs['name']}</b>" for fs in stats['failed_servers']])
+        failed_names = ", ".join(f"<b>{fs['name']}</b>" for fs in stats['failed_servers'])
         text_append = f"\n\n⚠️ <b>Не удалось подключиться к серверам:</b> {failed_names}"
+
+    protected_note = ""
+    if found['protected']:
+        protected_note = (
+            f"\n🛡 Не тронуто ключей реальных пользователей: <b>{len(found['protected'])}</b>"
+        )
+
+    log_note = ""
+    if stats.get('log_path'):
+        log_note = f"\n📄 Список удалённого: <code>{stats['log_path']}</code>"
 
     await safe_edit_or_send(
         callback.message,
         f"✅ <b>Очистка панели завершена</b>\n\n"
         f"🗑 Удалено ключей-сирот: <b>{stats['deleted_count']}</b>\n"
-        f"❌ Ошибок: <b>{stats['errors_count']}</b>{text_append}",
+        f"❌ Ошибок: <b>{stats['errors_count']}</b>{protected_note}{log_note}{text_append}",
         reply_markup=sync_deleted_menu_kb()
     )
     await callback.answer()
