@@ -49,7 +49,17 @@ services_ok() {
 
 # Возврат на прошлый рабочий коммит. $2 = restart — ещё и перезапустить сервисы.
 rollback() {
-    log "❌ $1 — откат на $(git rev-parse --short "$LOCAL_HEAD")"
+    
+# Два запуска одновременно (cron и ручной) могут гонять git и systemctl друг
+# за другом и наложить рестарты. Берём неисключительную блокировку и выходим.
+LOCK_FILE="${LOCK_FILE:-/tmp/eclipse_auto_deploy.lock}"
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+    log "⏳ Автообновление уже выполняется другим процессом — выхожу"
+    exit 0
+fi
+
+log "❌ $1 — откат на $(git rev-parse --short "$LOCAL_HEAD")"
     echo "$REMOTE_HEAD" > "$BAD_FILE"
     git reset --hard "$LOCAL_HEAD" >> "$LOG_FILE" 2>&1
     if [ "$2" == "restart" ]; then
