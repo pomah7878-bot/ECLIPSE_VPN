@@ -21,13 +21,14 @@ LOG_FILE="${LOG_FILE:-/root/backups/auto_deploy.log}"
 BAD_FILE="${BAD_FILE:-/root/backups/auto_deploy.bad}"
 PY="${PY:-$REPO_DIR/venv/bin/python}"
 PIP="${PIP:-$REPO_DIR/venv/bin/pip}"
-HEALTH_WAIT="${HEALTH_WAIT:-10}"
+HEALTH_WAIT="${HEALTH_WAIT:-30}"
 
 log() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
 }
 
 restart_services() {
+    RESTART_SINCE="$(date '+%Y-%m-%d %H:%M:%S')"
     systemctl restart eclipse-vpn 2>> "$LOG_FILE" || return 1
     if systemctl is-enabled eclipse-ai >/dev/null 2>&1; then
         systemctl restart eclipse-ai 2>> "$LOG_FILE" || return 1
@@ -36,6 +37,11 @@ restart_services() {
 
 services_ok() {
     systemctl is-active --quiet eclipse-vpn || return 1
+    # «Активен» не значит «работает»: бот мог подняться и упасть через пару
+    # секунд. Ждём строку запуска polling после текущего рестарта.
+    if ! journalctl -u eclipse-vpn --since "${RESTART_SINCE:-1970-01-01 00:00:00}" --no-pager 2>/dev/null | grep -q "Run polling"; then
+        return 1
+    fi
     if systemctl is-enabled eclipse-ai >/dev/null 2>&1; then
         systemctl is-active --quiet eclipse-ai || return 1
     fi
@@ -90,8 +96,10 @@ fi
 log "✅ Код обновлён до $(git rev-parse --short HEAD)"
 
 # До перезапуска: синтаксис изменённых .py и новые зависимости
-CHANGED=$(git diff --name-only "$LOCAL_HEAD" HEAD)
-PYFILES=$(echo "$CHANGED" | grep '\.py$' || true)
+# Только добавленные/изменённые/переименованные файлы: удалённый .py
+# нельзя компилировать, и раньше это откатывало верное обновление.
+CHANGED=$(git diff --name-only --diff-filter=ACMR "$LOCAL_HEAD" HEAD)
+PYFILES=$(echo "$CHANGED" | grep '\.py$' | while read -r f; do [ -f "$f" ] && echo "$f"; done || true)
 if [ -n "$PYFILES" ] && ! echo "$PYFILES" | xargs -d '\n' "$PY" -m py_compile >> "$LOG_FILE" 2>&1; then
     rollback "Ошибка синтаксиса в новом коде, перезапуск не выполнялся"
 fi
