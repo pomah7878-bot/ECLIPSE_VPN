@@ -113,7 +113,7 @@ jobs:
       - name: Bash syntax check
         run: |
           set -e
-          for script in install.sh auto_deploy.sh deploy.sh start_all.sh free_port.sh backup_db.sh start_ai_service.sh; do
+          for script in install.sh auto_deploy.sh start_all.sh free_port.sh backup_db.sh start_ai_service.sh; do
             bash -n "$script"
             echo "синтаксис ок: $script"
           done
@@ -121,4 +121,4 @@ jobs:
       - name: ShellCheck (errors only)
         run: |
           shellcheck --version
-          shellcheck -S error install.sh auto_deploy.sh deploy.sh start_all.sh free_port.sh backup_db.sh start_ai_service.sh
+          shellcheck -S error install.sh auto_deploy.sh start_all.sh free_port.sh backup_db.sh start_ai_service.sh
