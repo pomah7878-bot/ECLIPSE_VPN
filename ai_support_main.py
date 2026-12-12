@@ -1691,6 +1691,8 @@ def _init_history_db() -> None:
             conn.execute("ALTER TABLE history ADD COLUMN escalate INTEGER DEFAULT 0")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_history_tid_time ON history(telegram_id, created_at)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_history_response_id ON history(response_id)")
+        # Очистка истории ищет по created_at — без индекса это скан таблицы.
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_history_created_at ON history(created_at)")
         conn.commit()
     finally:
         conn.close()
@@ -1822,7 +1824,7 @@ async def _periodic_cleanup():
     while True:
         await asyncio.sleep(600)
         try:
-            removed = _cleanup_old_history()
+            removed = await asyncio.to_thread(_cleanup_old_history)
             if removed:
                 logger.info(f"Удалено устаревших записей истории: {removed}")
             _cleanup_search_cache()

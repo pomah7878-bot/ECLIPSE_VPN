@@ -21,6 +21,7 @@ import hashlib
 import secrets as _secrets_mod
 from datetime import datetime, timezone
 import asyncio
+import time
 from typing import Optional, Dict, Any, Tuple
 
 from aiohttp import web
@@ -446,11 +447,25 @@ async def handle_devices(request: web.Request) -> web.Response:
     return web.json_response(data)
 
 
+_PING_CACHE: dict = {}
+_PING_CACHE_TTL = 30.0
+
+
 async def handle_ping(request: web.Request) -> web.Response:
     """GET /api/ping — задержка до VPN-сервера для каждого ключа."""
     telegram_id = _get_telegram_id(request)
     if not telegram_id:
         return web.json_response({"error": "unauthorized"}, status=401)
+
+    # Три TCP-замера на каждый сервер — не повторяем их чаще раза в 30 секунд.
+    # Кэшируем только задержки: vpn_active зависит от IP запроса, его считаем всегда.
+    now = time.monotonic()
+    cache_key = (int(telegram_id), _is_trusted_app_request(request))
+    cached = _PING_CACHE.get(cache_key)
+    if cached and now - cached[0] < _PING_CACHE_TTL:
+        data = cached[1]
+        vpn_active = _get_client_ip(request) in await _get_known_vpn_server_ips()
+        return web.json_response({**data, "vpn_active": vpn_active})
 
     try:
         from database.db_keys import get_user_keys_for_display
@@ -461,6 +476,7 @@ async def handle_ping(request: web.Request) -> web.Response:
 
         pings = {}
         targets = {}
+        detailed_targets = _is_trusted_app_request(request)
         conn = get_connection()
         try:
             for sid in server_ids:
@@ -468,7 +484,12 @@ async def handle_ping(request: web.Request) -> web.Response:
                     "SELECT host, port FROM servers WHERE id=?", (sid,)
                 ).fetchone()
                 if row:
-                    targets[str(sid)] = {"host": row["host"], "port": row["port"]}
+                    # Браузеру адреса не нужны — он только помечает ключи
+                    # ожидающими ответа. Хосты отдаём доверенному приложению.
+                    if detailed_targets:
+                        targets[str(sid)] = {"host": row["host"], "port": row["port"]}
+                    else:
+                        targets[str(sid)] = None
                     # 3 замера, берём медиану для стабильности
                     samples = []
                     for _ in range(3):
@@ -486,7 +507,11 @@ async def handle_ping(request: web.Request) -> web.Response:
         # Если запрос пришёл с адреса нашего VPN-сервера, у пользователя включён VPN:
         # замер с устройства пошёл бы через туннель и показал бы не его реальную задержку.
         vpn_active = _get_client_ip(request) in await _get_known_vpn_server_ips()
-        return web.json_response({"pings": pings, "targets": targets, "vpn_active": vpn_active})
+        payload = {"pings": pings, "targets": targets}
+        _PING_CACHE[cache_key] = (now, payload)
+        if len(_PING_CACHE) > 5000:
+            _PING_CACHE.clear()
+        return web.json_response({**payload, "vpn_active": vpn_active})
 
     except Exception as e:
         logger.error(f"WebApp /api/ping error: {e}", exc_info=True)
@@ -537,6 +562,9 @@ async def handle_key_inbounds(request: web.Request) -> web.Response:
     telegram_id = _get_telegram_id(request)
     if not telegram_id:
         return web.json_response({"error": "unauthorized"}, status=401)
+    # Детальный список пингует каждый inbound — ограничиваем частоту.
+    if not _rl_allowed(f"inbounds:{telegram_id}", 60, 60):
+        return web.json_response({"error": "rate_limited"}, status=429)
 
     try:
         key_id = int(request.match_info["key_id"])
