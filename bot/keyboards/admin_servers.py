@@ -2,7 +2,7 @@ from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from typing import List, Dict, Any, Optional
 
-from .admin_misc import back_button, home_button, cancel_button
+from .admin_misc import back_button, home_button
 
 def servers_list_kb(servers: List[Dict[str, Any]]) -> InlineKeyboardMarkup:
     """

@@ -123,7 +123,7 @@ async def admin_support_reply(callback: CallbackQuery, state: FSMContext):
     await safe_edit_or_send(
         callback.message,
         text,
-        reply_markup=support_admin_cancel_kb(),
+        reply_markup=support_admin_home_kb(),
     )
     await callback.answer()
 

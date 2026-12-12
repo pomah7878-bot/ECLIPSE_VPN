@@ -30,9 +30,6 @@ def home_button() -> InlineKeyboardButton:
     """'Home' button."""
     return InlineKeyboardButton(text='🈴 На главную', callback_data='start')
 
-def cancel_button() -> InlineKeyboardButton:
-    """'Cancel' button."""
-    return InlineKeyboardButton(text='❌ Отмена', callback_data='admin_servers')
 
 def cancel_kb(callback_data: str) -> InlineKeyboardMarkup:
     """Keyboard with 'Cancel' button."""

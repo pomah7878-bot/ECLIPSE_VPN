@@ -165,16 +165,16 @@ def get_prizes() -> dict:
 
 
 def _plural_days(n: int) -> str:
-    if 11 <= n % 100 <= 14:
-        return "дней"
-    return {1: "день", 2: "дня", 3: "дня", 4: "дня"}.get(n % 10, "дней")
+    from bot.utils.ru_format import plural_ru
+    return plural_ru(n, "день", "дня", "дней")
 
 
 def prize_text(prize: dict) -> str:
     if prize["type"] == "days":
         return f"+{prize['amount']} {_plural_days(prize['amount'])} к подписке"
     if prize["type"] == "rub":
-        return f"+{prize['amount']} ₽ на баланс"
+        from bot.utils.ru_format import format_rub
+        return f"+{format_rub(prize['amount'])} на баланс"
     return "без приза"
 
 

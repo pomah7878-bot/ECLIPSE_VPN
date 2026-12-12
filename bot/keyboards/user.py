@@ -606,7 +606,8 @@ def new_key_inbound_list_kb(inbounds: list) -> InlineKeyboardMarkup:
         )
     
     builder.row(
-        InlineKeyboardButton(text="⬅️ Назад", callback_data="back_to_server_select") # specialist. callback to return
+        InlineKeyboardButton(text="⬅️ Назад", callback_data="back_to_server_select"),
+        InlineKeyboardButton(text="🈴 На главную", callback_data="start"),
     )
     
     return builder.as_markup()

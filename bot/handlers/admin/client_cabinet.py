@@ -12,7 +12,6 @@ router.callback_query.filter(lambda c: _is_admin_guard(c.from_user.id))
 _LOCK = "🔒 Эта функция доступна по лицензии"
 
 
-@router.callback_query(F.data == "admin_client_cabinet")
 async def cabinet_admin_open(callback: CallbackQuery, state: FSMContext):
     from bot.handlers.admin.main_view import _show
     await _show(callback)

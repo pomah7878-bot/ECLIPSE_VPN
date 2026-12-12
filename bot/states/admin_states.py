@@ -58,7 +58,6 @@ class AdminStates(StatesGroup):
     edit_nvidia_key = State()            # Ввод ключа NVIDIA NIM (AI, дополнительный лейн)
     edit_brand_name = State()            # Ввод названия бренда (для текстов AI)
     edit_own_app_name = State()          # Ввод названия собственного приложения
-    edit_own_app_url = State()           # Ввод ссылки на собственное приложение
     edit_tavily_key = State()            # Ввод ключа Tavily (веб-поиск AI)
     edit_oauth_client_id = State()       # Ввод Client ID OAuth-провайдера
     edit_oauth_client_secret = State()   # Ввод Client Secret OAuth-провайдера
@@ -190,7 +189,6 @@ class AdminStates(StatesGroup):
     cdn_setting_value = State()      # Ввод значения настройки CDN
     cdn_provider_value = State()     # Ввод ключа/каталога/цены для данных CDN у провайдера
     cdn_key_volume = State()         # Ввод объёма CDN-пакета ключа (ГБ)
-    cdn_tariff_gb = State()          # Ввод объёма CDN, входящего в тариф (ГБ)
 
     # Whitelabel-лицензии партнёров (визуальный раздел меню админки)
     license_create_name = State()          # Ввод имени партнёра
