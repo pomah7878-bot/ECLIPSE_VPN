@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{brand}} · Маркетплейсы</title>
+<style>
+  :root {
+    --bg: #0E0F16;
+    --panel: #14151D;
+    --panel-2: #1B1C27;
+    --hairline: #2A2C3A;
+    --text: #EDEDF2;
+    --muted: #9A9CAB;
+    --gold: #D9AE6C;
+    --ok: #4ADE80;
+    --warn: #F5B544;
+    --bad: #F87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 16px 64px;
+    background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+  h1 { font-size: 22px; margin: 0; font-weight: 600; }
+  h1 span { color: var(--gold); }
+  a.back { color: var(--muted); text-decoration: none; font-size: 14px; }
+  a.back:hover { color: var(--text); }
+  .hint { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
+  section { background: var(--panel); border: 1px solid var(--hairline); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  section h2 { font-size: 16px; margin: 0 0 12px; font-weight: 600; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .card { background: var(--panel-2); border: 1px solid var(--hairline); border-radius: 12px; padding: 12px 14px; }
+  .card b { display: block; margin-bottom: 6px; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status.ok { color: var(--ok); }
+  .status.warn { color: var(--warn); }
+  .status.bad { color: var(--bad); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--hairline); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input, select {
+    width: 100%; padding: 9px 10px; border-radius: 10px;
+    border: 1px solid var(--hairline); background: var(--panel-2); color: var(--text); font: inherit;
+  }
+  input:focus, select:focus, button:focus { outline: 2px solid var(--gold); outline-offset: 2px; }
+  button {
+    padding: 9px 16px; border-radius: 10px; border: 1px solid var(--hairline);
+    background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer;
+  }
+  button.primary { background: var(--gold); border-color: var(--gold); color: #1A1206; font-weight: 600; }
+  button:disabled { opacity: .55; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 12px; }
+  .row > div { flex: 1 1 160px; }
+  .msg { margin-top: 12px; font-size: 14px; min-height: 20px; }
+  .msg.ok { color: var(--ok); }
+  .msg.bad { color: var(--bad); }
+  .msg ul { margin: 6px 0 0 18px; padding: 0; }
+  .muted { color: var(--muted); }
+  .empty { color: var(--muted); font-size: 14px; }
+  #auth-notice { display: none; background: #2A1518; border-color: #5B2530; color: #FCA5A5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span>{{brand}}</span> · Маркетплейсы</h1>
+    <a class="back" href="/">← На сайт</a>
+  </header>
+  <p class="hint">Товарные и транспортные этикетки: площадки, товары, макеты и исходные документы. Раздел доступен только администратору.</p>
+
+  <section id="auth-notice">
+    <h2>Нужен вход администратора</h2>
+    <p class="muted" style="margin:0">Войдите на сайт тем же Telegram-аккаунтом, который указан администратором, и обновите страницу.</p>
+  </section>
+
+  <section>
+    <h2>Площадки</h2>
+    <div class="cards" id="markets"><div class="empty">Загружаю…</div></div>
+  </section>
+
+  <section>
+    <h2>Товары</h2>
+    <div id="products-box"><div class="empty">Загружаю…</div></div>
+    <div class="row">
+      <div><label for="p-name">Название</label><input id="p-name" autocomplete="off"></div>
+      <div><label for="p-manufacturer">Изготовитель</label><input id="p-manufacturer" autocomplete="off"></div>
+      <div><label for="p-produced">Дата изготовления</label><input id="p-produced" placeholder="ГГГГ-ММ-ДД" autocomplete="off"></div>
+      <div><label for="p-barcode">Штрихкод (EAN-13)</label><input id="p-barcode" inputmode="numeric" autocomplete="off"></div>
+      <div><label for="p-gtin">GTIN</label><input id="p-gtin" inputmode="numeric" autocomplete="off"></div>
+      <div><label for="p-sku">Артикул</label><input id="p-sku" autocomplete="off"></div>
+    </div>
+    <div class="row">
+      <div style="flex:0 0 auto"><button class="primary" id="p-add">Добавить товар</button></div>
+    </div>
+    <div class="msg" id="p-msg"></div>
+  </section>
+
+  <section>
+    <h2>Этикетки</h2>
+    <div class="row">
+      <div><label for="l-product">Товар</label><select id="l-product"></select></div>
+      <div><label for="l-profile">Макет площадки</label><select id="l-profile"></select></div>
+      <div><label for="l-mode">Формат</label>
+        <select id="l-mode">
+          <option value="label">Одна этикетка</option>
+          <option value="a4">Лист A4</option>
+        </select>
+      </div>
+      <div><label for="l-copies">Копий</label><input id="l-copies" type="number" min="1" max="200" value="1"></div>
+    </div>
+    <div class="row">
+      <div style="flex:0 0 auto"><button id="l-check">Проверить поля</button></div>
+      <div style="flex:0 0 auto"><button class="primary" id="l-pdf">Скачать PDF</button></div>
+    </div>
+    <div class="msg" id="l-msg"></div>
+  </section>
+
+  <section>
+    <h2>Исходные документы</h2>
+    <p class="hint" style="margin-top:0">PDF или PNG из личного кабинета площадки — хранятся локально, наружу не отдаются.</p>
+    <div class="row">
+      <div><label for="d-market">Площадка</label>
+        <select id="d-market">
+          <option value="wildberries">Wildberries</option>
+          <option value="ozon">Ozon</option>
+          <option value="yandex_market">Яндекс Маркет</option>
+        </select>
+      </div>
+      <div><label for="d-kind">Тип</label>
+        <select id="d-kind">
+          <option value="product">Товарная этикетка</option>
+          <option value="shipping">Этикетка отправки</option>
+        </select>
+      </div>
+      <div><label for="d-file">Файл</label><input id="d-file" type="file" accept="application/pdf,image/png"></div>
+      <div style="flex:0 0 auto"><button id="d-upload">Загрузить</button></div>
+    </div>
+    <div class="msg" id="d-msg"></div>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var state = { profiles: [], products: [] };
+
+  function $(id) { return document.getElementById(id); }
+
+  function text(tag, value, cls) {
+    var el = document.createElement(tag);
+    el.textContent = value == null ? "" : String(value);
+    if (cls) el.className = cls;
+    return el;
+  }
+
+  function notice(msg, ok) {
+    var box = $("p-msg");
+    box.className = "msg " + (ok ? "ok" : "bad");
+    box.textContent = msg;
+  }
+
+  function showAuth() {
+    $("auth-notice").style.display = "block";
+  }
+
+  function api(path, options) {
+    var opts = options || {};
+    opts.credentials = "same-origin";
+    opts.headers = Object.assign({ "X-Requested-With": "marketplaces" }, opts.headers || {});
+    return fetch(path, opts).then(function (response) {
+      if (response.status === 401 || response.status === 403) {
+        showAuth();
+        throw new Error("Требуется вход администратора.");
+      }
+      return response;
+    });
+  }
+
+  function json(path, payload) {
+    return api(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (data) {
+        if (!response.ok) {
+          var err = new Error(data.error || ("HTTP " + response.status));
+          err.data = data;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+
+  function renderMarkets(markets) {
+    var box = $("markets");
+    box.textContent = "";
+    if (!markets || !markets.length) {
+      box.appendChild(text("div", "Площадки не настроены.", "empty"));
+      return;
+    }
+    markets.forEach(function (market) {
+      var card = document.createElement("div");
+      card.className = "card";
+      card.appendChild(text("b", market.title || market.id));
+      var cls = market.status === "connected" ? "status ok"
+        : market.last_error ? "status bad" : "status";
+      card.appendChild(text("div", "Статус: " + (market.status || "не подключена"), cls));
+      card.appendChild(text("div", "Схема: " + (market.scheme || "—"), "status"));
+      if (market.last_error) card.appendChild(text("div", market.last_error, "status bad"));
+      box.appendChild(card);
+    });
+  }
+
+  function renderProducts(products) {
+    state.products = products || [];
+    var box = $("products-box");
+    box.textContent = "";
+    if (!state.products.length) {
+      box.appendChild(text("div", "Товаров пока нет — добавьте первый ниже.", "empty"));
+      return;
+    }
+    var table = document.createElement("table");
+    var head = document.createElement("tr");
+    ["Название", "Изготовитель", "Штрихкод", "Артикул", ""].forEach(function (title) {
+      head.appendChild(text("th", title));
+    });
+    table.appendChild(head);
+    state.products.forEach(function (product) {
+      var row = document.createElement("tr");
+      row.appendChild(text("td", product.name || "—"));
+      row.appendChild(text("td", product.manufacturer || "—"));
+      row.appendChild(text("td", product.barcode || "—"));
+      row.appendChild(text("td", product.sku || "—"));
+      var cell = document.createElement("td");
+      var button = text("button", "В архив");
+      button.addEventListener("click", function () {
+        if (!confirm("Убрать товар в архив?")) return;
+        api("/api/marketplaces/products/" + encodeURIComponent(product.id) + "/archive", { method: "POST" })
+          .then(function (response) {
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            notice("Товар отправлен в архив.", true);
+            loadProducts();
+          })
+          .catch(function (error) { notice(error.message, false); });
+      });
+      cell.appendChild(button);
+      row.appendChild(cell);
+      table.appendChild(row);
+    });
+    box.appendChild(table);
+    fillProductSelect();
+  }
+
+  function fillProductSelect() {
+    var select = $("l-product");
+    var current = select.value;
+    select.textContent = "";
+    state.products.forEach(function (product) {
+      var option = document.createElement("option");
+      option.value = product.id;
+      option.textContent = (product.name || "Без названия") + (product.sku ? " · " + product.sku : "");
+      select.appendChild(option);
+    });
+    if (current) select.value = current;
+  }
+
+  function fillProfiles(profiles) {
+    state.profiles = profiles || [];
+    var select = $("l-profile");
+    select.textContent = "";
+    if (!state.profiles.length) {
+      var option = document.createElement("option");
+      option.value = "";
+      option.textContent = "Макеты не найдены";
+      select.appendChild(option);
+      return;
+    }
+    state.profiles.forEach(function (profile, index) {
+      var option = document.createElement("option");
+      option.value = String(index);
+      option.textContent = (profile.marketplace || "площадка") + " · " +
+        (profile.width_mm || "?") + "×" + (profile.height_mm || "?") + " мм";
+      select.appendChild(option);
+    });
+  }
+
+  function loadProducts() {
+    return api("/api/marketplaces/products").then(function (response) { return response.json(); })
+      .then(function (data) { renderProducts(data.products); })
+      .catch(function (error) { notice(error.message, false); });
+  }
+
+  function loadOverview() {
+    return api("/api/marketplaces/overview").then(function (response) { return response.json(); })
+      .then(function (data) {
+        renderMarkets(data.markets);
+        fillProfiles(data.profiles, data.drafts);
+      })
+      .catch(function (error) { notice(error.message, false); });
+  }
+
+  function currentProfile() {
+    var select = $("l-profile");
+    var index = parseInt(select.value, 10);
+    if (isNaN(index) || !state.profiles[index]) return null;
+    return state.profiles[index];
+  }
+
+  function labelPayload() {
+    var productId = $("l-product").value;
+    var profile = currentProfile();
+    if (!productId) throw new Error("Сначала выберите товар.");
+    if (!profile) throw new Error("Не выбран макет площадки.");
+    return {
+      product_id: parseInt(productId, 10),
+      profile: profile,
+      mode: $("l-mode").value,
+      copies: Math.max(1, Math.min(200, parseInt($("l-copies").value, 10) || 1))
+    };
+  }
+
+  $("p-add").addEventListener("click", function () {
+    var name = $("p-name").value.trim();
+    if (!name) { notice("Укажите название товара.", false); return; }
+    var payload = {
+      name: name,
+      manufacturer: $("p-manufacturer").value.trim(),
+      produced_at: $("p-produced").value.trim(),
+      barcode: $("p-barcode").value.trim(),
+      gtin: $("p-gtin").value.trim(),
+      sku: $("p-sku").value.trim()
+    };
+    json("/api/marketplaces/products", payload)
+      .then(function () {
+        notice("Товар добавлен.", true);
+        $("p-name").value = "";
+        $("p-manufacturer").value = "";
+        $("p-produced").value = "";
+        $("p-barcode").value = "";
+        $("p-gtin").value = "";
+        $("p-sku").value = "";
+        return loadProducts();
+      })
+      .catch(function (error) { notice(error.message, false); });
+  });
+
+  $("l-check").addEventListener("click", function () {
+    var payload;
+    try { payload = labelPayload(); } catch (error) { notice(error.message, false); return; }
+    json("/api/marketplaces/labels/preview", { product_id: payload.product_id, profile: payload.profile })
+      .then(function (data) {
+        var box = $("l-msg");
+        box.className = "msg " + (data.problems && data.problems.length ? "bad" : "ok");
+        box.textContent = data.problems && data.problems.length ? "Есть ошибки:" : "Можно печатать.";
+        var list = document.createElement("ul");
+        (data.problems || []).concat(data.warnings || []).forEach(function (item) {
+          list.appendChild(text("li", item));
+        });
+        if (list.children.length) box.appendChild(list);
+      })
+      .catch(function (error) { notice(error.message, false); });
+  });
+
+  $("l-pdf").addEventListener("click", function () {
+    var payload;
+    try { payload = labelPayload(); } catch (error) {
+      var box = $("l-msg");
+      box.className = "msg bad";
+      box.textContent = error.message;
+      return;
+    }
+    api("/api/marketplaces/labels/pdf", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }).then(function (response) {
+      if (!response.ok) throw new Error("Не удалось собрать PDF (HTTP " + response.status + ").");
+      return response.blob();
+    }).then(function (blob) {
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement("a");
+      link.href = url;
+      link.download = "labels-" + payload.product_id + ".pdf";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      var box = $("l-msg");
+      box.className = "msg ok";
+      box.textContent = "PDF готов.";
+    }).catch(function (error) {
+      var box = $("l-msg");
+      box.className = "msg bad";
+      box.textContent = error.message;
+    });
+  });
+
+  $("d-upload").addEventListener("click", function () {
+    var file = $("d-file").files[0];
+    var box = $("d-msg");
+    if (!file) {
+      box.className = "msg bad";
+      box.textContent = "Выберите файл.";
+      return;
+    }
+    var form = new FormData();
+    form.append("marketplace", $("d-market").value);
+    form.append("kind", $("d-kind").value);
+    form.append("file", file);
+    api("/api/marketplaces/documents/upload", { method: "POST", body: form })
+      .then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
+          box.className = "msg ok";
+          box.textContent = "Загружено: " + (data.filename || file.name);
+          $("d-file").value = "";
+        });
+      })
+      .catch(function (error) {
+        box.className = "msg bad";
+        box.textContent = error.message;
+      });
+  });
+
+  loadOverview();
+  loadProducts();
+})();
+</script>
+</body>
+</html>
