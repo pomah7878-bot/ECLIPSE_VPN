@@ -97,7 +97,12 @@ class ButtonColorsMiddleware(BaseRequestMiddleware):
                         styled = colored
                         icons_applied = True
             # Иконки отдельным слоем: и без лицензии, и когда цвета на паузе.
+            # Сначала даём кнопке фирменный эмодзи по смыслу (у многих подписей
+            # его нет вовсе), затем заменяем его иконкой из набора.
             if not icons_applied and button_icons.active() and not _icons_paused():
+                prepared = brand_buttons.normalize_markup(styled)
+                if prepared is not styled:
+                    styled = prepared
                 candidate = button_icons.style_markup(styled, button_icons.icon_map())
                 if candidate is not styled:
                     styled = candidate
