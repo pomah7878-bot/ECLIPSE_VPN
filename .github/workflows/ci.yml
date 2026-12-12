@@ -95,6 +95,10 @@ jobs:
         run: |
           python -m unittest tests.test_supervisor -v
 
+      - name: Web API security tests (CSRF, app key)
+        run: |
+          python -m unittest tests.test_web_security -v
+
       - name: Check for accidentally committed secrets
         run: |
           if find . -name "secrets.env" -not -name "*.example" | grep -q .; then

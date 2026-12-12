@@ -3767,12 +3767,18 @@ def _is_trusted_app_request(request: web.Request) -> bool:
     from database.requests import get_setting
     secret = (get_setting("app_client_secret", "") or "").strip()
     if not secret:
-        return True
-    # v1.163: пока админ не включил жёсткую проверку (/app_secret enforce),
-    # старые версии приложения без ключа продолжают работать
+        # Секрета нет — заголовок X-Eclipse-App может подставить кто угодно.
+        # Безопасный по умолчанию ответ: капча обязательна. Режим совместимости
+        # для старых сборок включается явно (app_client_secret_compat=1).
+        return (get_setting("app_client_secret_compat", "") or "").strip() == "1"
+    # Штатный порядок /app_secret: сначала новый ключ (проверка ещё выключена),
+    # потом /app_secret enforce. Старые сборки без ключа работают только
+    # до включения строгого режима.
     if (get_setting("app_client_secret_enforced", "") or "").strip() != "1":
         return True
     given = request.headers.get("X-Eclipse-App-Key", "")
+    if not given:
+        return False
     return hmac.compare_digest(given.encode("utf-8"), secret.encode("utf-8"))
 
 
@@ -7003,6 +7009,33 @@ def _build_cors_allowed() -> tuple:
     return tuple(allowed)
 
 
+
+@web.middleware
+async def csrf_middleware(request: web.Request, handler):
+    """Защита cookie-сессии сайта от CSRF.
+
+    Изменяющие запросы с cookie site_session принимаются только с того же
+    источника, что и сайт (Origin/Referer). Mini App и нативное приложение
+    авторизуются заголовками, cookie у них нет — их это не затрагивает.
+    """
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.cookies.get("site_session"):
+        from urllib.parse import urlsplit
+
+        source = request.headers.get("Origin") or request.headers.get("Referer") or ""
+        if not source:
+            # Браузер присылает Origin для POST; без него запрос с cookie
+            # пришёл не из браузера страницы — отклоняем.
+            logger.warning("CSRF: %s %s с cookie-сессией без Origin/Referer", request.method, request.path)
+            return web.json_response({"error": "csrf"}, status=403)
+        parts = urlsplit(source)
+        origin = f"{parts.scheme}://{parts.netloc}".rstrip("/")
+        allowed = {a.rstrip("/") for a in _build_cors_allowed()}
+        if origin not in allowed and parts.netloc != request.host:
+            logger.warning("CSRF: отклонён %s %s, источник %s", request.method, request.path, source[:120])
+            return web.json_response({"error": "csrf"}, status=403)
+    return await handler(request)
+
+
 @web.middleware
 async def cors_middleware(request: web.Request, handler):
     origin = request.headers.get("Origin", "")
@@ -7165,7 +7198,7 @@ async def handle_health(request: web.Request) -> web.Response:
 
 def create_web_app() -> web.Application:
     """Создаёт aiohttp приложение с маршрутами WebApp."""
-    app = web.Application(middlewares=[cors_middleware, license_gate_middleware, bad_input_middleware], client_max_size=12 * 1024 * 1024)
+    app = web.Application(middlewares=[csrf_middleware, cors_middleware, license_gate_middleware, bad_input_middleware], client_max_size=12 * 1024 * 1024)
     app.on_response_prepare.append(_static_js_css_revalidate)
     app.on_response_prepare.append(_security_headers)
     app.on_cleanup.append(_close_upstream_session)
