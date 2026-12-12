@@ -10,6 +10,7 @@
 через 30 дней без нарушений. Временная блокировка снимается автоматически;
 ручной бан админа помечается permanent и автоматикой не снимается.
 """
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -71,13 +72,29 @@ def _user(user_id: int) -> Optional[Dict[str, Any]]:
     return get_user_by_id(int(user_id))
 
 
+# Держим ссылки: задачу без ссылки может собрать GC, а исключение
+# остаётся «never retrieved» — бан/разбан молча не применялся к панели.
+_SYNC_TASKS: set = set()
+
+
+def _sync_task_done(task) -> None:
+    _SYNC_TASKS.discard(task)
+    try:
+        error = task.exception()
+    except asyncio.CancelledError:
+        return
+    if error:
+        logger.warning('ip_abuse: синхронизация ключей с панелью не удалась: %s', error)
+
+
 def _sync_keys(telegram_id: Optional[int]) -> None:
     if not telegram_id:
         return
     try:
-        import asyncio
         from bot.services.key_lifecycle import sync_user_keys_panel_access
-        asyncio.create_task(sync_user_keys_panel_access(int(telegram_id)))
+        task = asyncio.create_task(sync_user_keys_panel_access(int(telegram_id)))
+        _SYNC_TASKS.add(task)
+        task.add_done_callback(_sync_task_done)
     except Exception as e:  # noqa: BLE001
         logger.warning('ip_abuse: не удалось синхронизировать ключи tg %s: %s', telegram_id, e)
 

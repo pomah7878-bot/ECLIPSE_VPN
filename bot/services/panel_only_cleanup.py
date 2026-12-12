@@ -62,7 +62,7 @@ async def process_panel_only_cleanup() -> Dict[str, int]:
             SELECT vk.id
             FROM vpn_keys vk
             WHERE vk.expires_at IS NOT NULL
-              AND datetime(vk.expires_at) < datetime('now', ? || ' days')
+              AND vk.expires_at < datetime('now', ? || ' days')
               AND vk.panel_removed_at IS NULL
             """,
             (f"-{days}",),

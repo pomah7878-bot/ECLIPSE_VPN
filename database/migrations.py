@@ -34,7 +34,7 @@ def _add_column(conn: sqlite3.Connection, table: str, column_def: str) -> None:
 INITIAL_VERSION = 73
 
 # Current version of the database schema (incremented when new migrations are added)
-LATEST_VERSION = 181
+LATEST_VERSION = 182
 
 DEFAULT_BROADCAST_STYLE_PROFILE = {
     "schema_version": 1,
@@ -4417,6 +4417,20 @@ def migration_181(conn: sqlite3.Connection) -> None:
     logger.info("Migration v181 applied: account_avatars table ready")
 
 
+def migration_182(conn: sqlite3.Connection) -> None:
+    """Индексы под частые запросы: вход на сайт ищет аккаунт по провайдеру,
+    миграции номеров — по телефону. Без индексов это полный скан таблицы."""
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_site_accounts_provider "
+        "ON site_accounts(provider, provider_user_id)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_site_accounts_phone "
+        "ON site_accounts(phone)"
+    )
+    logger.info("Migration v182 applied: индексы site_accounts готовы")
+
+
 MIGRATIONS = {
     74: migration_74,
     75: migration_75,
@@ -4525,6 +4539,7 @@ MIGRATIONS = {
     179: migration_179,
     180: migration_180,
     181: migration_181,
+    182: migration_182,
 }
 
 
