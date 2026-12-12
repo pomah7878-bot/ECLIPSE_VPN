@@ -280,6 +280,11 @@ async def on_shutdown(bot: Bot):
 
 
 
+
+# Выставляется при остановке бота: надзор не должен логировать «перезапускаю»
+# и заново запускать задачи, которые штатно отменяются при выходе.
+_SHUTTING_DOWN = False
+
 def _supervise_background(name: str, factory, *, initial_delay: float = 5) -> "asyncio.Task":
     """Запускает фоновую задачу под надзором.
 
@@ -293,11 +298,14 @@ def _supervise_background(name: str, factory, *, initial_delay: float = 5) -> "a
         while True:
             try:
                 await factory()
-                logger.warning("Фоновая задача «%s» завершилась — перезапускаю", name)
+                if not _SHUTTING_DOWN:
+                    logger.warning("Фоновая задача «%s» завершилась — перезапускаю", name)
             except asyncio.CancelledError:
                 raise
             except Exception:
                 logger.exception("Фоновая задача «%s» упала — перезапущу через %s с", name, delay)
+            if _SHUTTING_DOWN:
+                return
             await asyncio.sleep(delay)
             delay = min(delay * 2, 300)
 
@@ -475,6 +483,8 @@ async def main():
     try:
         await dp.start_polling(bot)
     finally:
+        global _SHUTTING_DOWN
+        _SHUTTING_DOWN = True
         for task in background_tasks:
             task.cancel()
         await asyncio.gather(*background_tasks, return_exceptions=True)
