@@ -64,7 +64,7 @@ async def process_expired_key_autodeletion(bot: Any) -> Dict[str, int]:
             FROM vpn_keys vk
             JOIN users u ON u.id = vk.user_id
             WHERE vk.expires_at IS NOT NULL
-              AND datetime(vk.expires_at) < datetime('now', ? || ' days')
+              AND vk.expires_at < datetime('now', ? || ' days')
             """,
             (f"-{days}",),
         ).fetchall()

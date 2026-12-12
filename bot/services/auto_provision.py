@@ -11,7 +11,9 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
-_CONFIG_LOCKS: Dict[int, asyncio.Lock] = {}
+# Один lock на все ключи: per-key словарь удалял lock, пока другой вызов
+# ждал на нём, и третий создавал новый — два клиента на один ключ в панели.
+_CONFIG_LOCK = asyncio.Lock()
 
 
 def pick_server(servers: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -54,7 +56,7 @@ async def configure_draft_key(key_id: int, order_id: str) -> bool:
     if not is_subscription_mode():
         return False  # в режиме выбора протокола нужен диалог — оставляем как раньше
 
-    lock = _CONFIG_LOCKS.setdefault(int(key_id), asyncio.Lock())
+    lock = _CONFIG_LOCK
     try:
         async with lock:
             with get_db() as conn:
@@ -150,6 +152,4 @@ async def configure_draft_key(key_id: int, order_id: str) -> bool:
     except Exception as e:
         logger.error("auto_provision: ключ %s (заказ %s) не настроен: %s", key_id, order_id, e)
         return False
-    finally:
-        if not lock.locked():
-            _CONFIG_LOCKS.pop(int(key_id), None)
+
