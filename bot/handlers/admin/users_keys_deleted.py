@@ -163,20 +163,6 @@ async def on_sync_deleted_menu(callback: CallbackQuery):
 
 # ──────────────── Cleaning the panel (remove orphans from servers) ─────────────────
 
-@router.callback_query(F.data == 'admin_sync_deleted_panel_ask')
-async def on_sync_deleted_panel_ask(callback: CallbackQuery):
-    """We ask for confirmation to clean the panel."""
-    await safe_edit_or_send(
-        callback.message,
-        "🧹 <b>Очистка панели</b>\n\n"
-        "Вы собираетесь удалить с VPN-серверов ключи (почты которых начинаются на <code>user_</code>), "
-        "которых нет в базе данных этого бота.\n\n"
-        "Вы уверены?",
-        reply_markup=sync_deleted_panel_confirm_kb()
-    )
-    await callback.answer()
-
-
 def _bot_client_user_id(email: str) -> int | None:
     """Достаёт id пользователя из email клиента, созданного ботом: user_<id>."""
     if not email:

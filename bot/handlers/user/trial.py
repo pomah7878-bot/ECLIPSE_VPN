@@ -6,7 +6,7 @@ from aiogram.types import (
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.fsm.context import FSMContext
-from bot.utils.text import safe_edit_or_send
+from bot.utils.text import escape_html, safe_edit_or_send
 
 logger = logging.getLogger(__name__)
 
@@ -144,8 +144,8 @@ async def _show_group_trial_details(callback: CallbackQuery, group_id: int):
     traffic_limit_gb = tariff.get('traffic_limit_gb') or 0
     traffic_text = f"{traffic_limit_gb} ГБ" if traffic_limit_gb > 0 else 'Безлимит'
     text = (
-        f"🎁 <b>Пробная подписка — {group['name']}</b>\n\n"
-        f"📋 Тариф: {tariff['name']}\n"
+        f"🎁 <b>Пробная подписка — {escape_html(group['name'])}</b>\n\n"
+        f"📋 Тариф: {escape_html(tariff['name'])}\n"
         f"📅 Срок: {tariff['duration_days']} дн.\n"
         f"📊 Трафик: {traffic_text}\n\n"
         f"Активировать пробный доступ?"
