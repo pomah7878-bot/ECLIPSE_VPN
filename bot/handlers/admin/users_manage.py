@@ -266,8 +266,14 @@ def _format_user_card(user: dict) -> tuple[str, any]:
     return (text, keyboard)
 
 
-def _site_account_for_admin(telegram_id: int):
-    """Аккаунт сайта по ID из карточки (обычный Telegram или служебный ID клиента сайта)."""
+def _site_account_for_admin(telegram_id: int, *, create: bool = False):
+    """Аккаунт сайта по ID из карточки (обычный Telegram или служебный ID клиента сайта).
+
+    У клиента, созданного администратором прямо в боте, аккаунта сайта нет —
+    а почта и телефон живут именно в нём. Поэтому при правке контактов
+    (``create=True``) недостающий аккаунт-«мост» создаётся сразу, иначе
+    администратор видел «У клиента нет аккаунта сайта» и не мог ничего задать.
+    """
     from database.requests import (
         get_site_account_by_telegram_id, get_site_account_by_placeholder_user_id,
     )
@@ -276,7 +282,15 @@ def _site_account_for_admin(telegram_id: int):
     except (TypeError, ValueError):
         return None
     if tg_id > 0:
-        return get_site_account_by_telegram_id(tg_id)
+        account = get_site_account_by_telegram_id(tg_id)
+        if account or not create:
+            return account
+        from database.db_accounts import _get_or_create_telegram_site_account
+        try:
+            return _get_or_create_telegram_site_account(tg_id)
+        except Exception as e:  # noqa: BLE001 - карточка не должна падать
+            logger.warning('Не удалось создать аккаунт сайта для %s: %s', tg_id, e)
+            return None
     return get_site_account_by_placeholder_user_id(tg_id)
 
 
@@ -288,9 +302,9 @@ async def admin_phone_edit_start(callback: CallbackQuery, state: FSMContext):
         await callback.answer('⛔ Доступ запрещён', show_alert=True)
         return
     telegram_id = int(callback.data.split(':')[1])
-    account = _site_account_for_admin(telegram_id)
+    account = _site_account_for_admin(telegram_id, create=True)
     if not account:
-        await callback.answer('У клиента нет аккаунта сайта', show_alert=True)
+        await callback.answer('Не удалось создать аккаунт сайта', show_alert=True)
         return
     from database.requests import site_account_phone
     current = site_account_phone(account)
@@ -386,9 +400,9 @@ async def admin_email_edit_start(callback: CallbackQuery, state: FSMContext):
         await callback.answer('⛔ Доступ запрещён', show_alert=True)
         return
     telegram_id = int(callback.data.split(':')[1])
-    account = _site_account_for_admin(telegram_id)
+    account = _site_account_for_admin(telegram_id, create=True)
     if not account:
-        await callback.answer('У клиента нет аккаунта сайта', show_alert=True)
+        await callback.answer('Не удалось создать аккаунт сайта', show_alert=True)
         return
     current = (account.get('email') or '').strip()
     builder = InlineKeyboardBuilder()
