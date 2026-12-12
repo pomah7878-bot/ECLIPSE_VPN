@@ -407,33 +407,33 @@ do_install() {
     echo -e "    ${CYAN}systemctl restart eclipse-vpn${NC}  — перезапуск"
     echo -e "    ${CYAN}systemctl stop eclipse-vpn${NC}     — остановка"
     echo -e "    ${CYAN}journalctl -u eclipse-vpn -f${NC}   — логи"
+
+    # Автообновление: в интерактивном режиме предлагаем включить сразу,
+    # иначе сторонний администратор о такой возможности просто не узнает.
+    if [ "${AUTO_MODE:-}" != "1" ]; then
+        echo ""
+        read -r -p "Включить автообновление (cron каждые 5 минут)? (y/N): " enable_auto
+        if [[ "$enable_auto" =~ ^[YyДд]$ ]]; then
+            do_install_autoupdate
+        fi
+    fi
 }
 
 # ============================================================
-# ПУНКТ 2: МЯГКОЕ ОБНОВЛЕНИЕ (git pull)
+# ОБЩИЕ ПОМОЩНИКИ ОБНОВЛЕНИЯ
 # ============================================================
-do_soft_update() {
-    print_header "🔄 Мягкое обновление"
-
-    if [ ! -d "$INSTALL_DIR/.git" ]; then
-        print_err "ECLIPSE Unlimited VPN не установлен в $INSTALL_DIR"
-        return 1
-    fi
-
-    cd "$INSTALL_DIR" || return 1
-
-    local prev_commit
-    prev_commit="$(git rev-parse HEAD 2>/dev/null)"
-
-    # 1. Копия базы до миграций. Миграции применяются при старте бота, и
-    # неудачная миграция без копии оставляет установку без данных.
-    local db_backup=""
-    if [ -f "$INSTALL_DIR/database/vpn_bot.db" ]; then
-        local stamp
-        stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-        db_backup="$INSTALL_DIR/backup/pre-update-$stamp.db"
-        mkdir -p "$INSTALL_DIR/backup"
-        if python3 - "$INSTALL_DIR/database/vpn_bot.db" "$db_backup" <<'PY'
+# Копия базы до миграций. Имя в формате *__database__vpn_bot.db — такие копии
+# видны в админском разделе «Откат и восстановление».
+UPDATE_DB_SNAPSHOT=""
+update_snapshot_db() {
+    UPDATE_DB_SNAPSHOT=""
+    local db="$INSTALL_DIR/database/vpn_bot.db"
+    [ -f "$db" ] || return 0
+    mkdir -p "$INSTALL_DIR/backup"
+    local stamp path
+    stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+    path="$INSTALL_DIR/backup/${stamp}__database__vpn_bot.db"
+    if python3 - "$db" "$path" <<'PY'
 import sqlite3, sys
 source = sqlite3.connect(sys.argv[1])
 target = sqlite3.connect(sys.argv[2])
@@ -442,109 +442,228 @@ with target:
 target.close()
 source.close()
 PY
-        then
-            print_ok "Копия базы перед обновлением: $db_backup"
-        else
-            db_backup=""
-            print_warn "Не удалось скопировать базу — продолжаю без копии"
-        fi
+    then
+        UPDATE_DB_SNAPSHOT="$path"
+        print_ok "Копия базы: $path"
+        # Ротация: держим последние 10 копий, остальные удаляем.
+        ls -1t "$INSTALL_DIR"/backup/*__database__vpn_bot.db 2>/dev/null \
+            | tail -n +11 | while read -r old; do rm -f "$old"; done
+    else
+        print_warn "Не удалось скопировать базу — продолжаю без копии"
     fi
+}
 
-    # 2. Локальные правки откладываем, иначе reset их потеряет.
-    local stashed=0
+# Локальные правки в stash: reset --hard их иначе потеряет.
+UPDATE_STASHED=0
+update_stash_local() {
+    UPDATE_STASHED=0
     if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
         print_warn "Есть локальные изменения — откладываю в git stash"
-        if git stash push -u -q -m "auto-stash before install.sh update"; then
-            stashed=1
+        if git stash push -u -q -m "auto-stash before update"; then
+            UPDATE_STASHED=1
         else
-            print_err "Не удалось отложить локальные изменения — обновление остановлено"
+            print_err "Не удалось отложить локальные изменения"
             return 1
         fi
     fi
+    return 0
+}
 
-    # 3. fetch + reset, как в кнопке «Обновить бота». Обычный pull падает,
-    # если локальная история хоть немного разошлась с origin.
-    local target="origin/main"
-    if [ -n "$TARGET_COMMIT" ]; then
-        target="$TARGET_COMMIT"
+update_restore_stash() {
+    [ "$UPDATE_STASHED" = "1" ] || return 0
+    if git stash pop -q 2>/dev/null; then
+        UPDATE_STASHED=0
+        return 0
     fi
-    if ! git fetch -q origin; then
-        [ "$stashed" = "1" ] && git stash pop -q 2>/dev/null
-        print_err "Не удалось получить обновления с GitHub"
-        return 1
-    fi
-    if ! git reset --hard -q "$target"; then
-        [ "$stashed" = "1" ] && git stash pop -q 2>/dev/null
-        print_err "Не удалось переключить код на $target"
-        return 1
-    fi
-    print_ok "Код обновлён ($target)"
+    return 1
+}
 
-    # 4. Возвращаем правки. При конфликте рабочая копия остаётся на origin,
-    # а правки — в stash: иначе бот стартует с маркерами конфликта.
-    if [ "$stashed" = "1" ]; then
-        if ! git stash pop -q 2>/dev/null; then
-            git reset --hard -q "$target"
-            print_warn "Правки не вернулись из-за конфликта и остались в git stash (git stash list)"
-        fi
-    fi
-
-    # 5. Зависимости
+update_install_requirements() {
     if ! "$VENV_DIR/bin/pip" install --upgrade -r requirements.txt -q; then
-        print_err "Не удалось обновить зависимости — откатываю код"
-        [ -n "$prev_commit" ] && git reset --hard -q "$prev_commit"
         return 1
     fi
     print_ok "Зависимости обновлены"
+    return 0
+}
 
-    # 6. Проверяем импорт нового кода до перезапуска сервиса.
-    local import_log="$INSTALL_DIR/logs/update_import_check.log"
+# Импорт нового кода в отдельном процессе — до перезапуска сервиса.
+update_check_import() {
     mkdir -p "$INSTALL_DIR/logs"
-    if ! (
+    if (
         set -a
         [ -f "$INSTALL_DIR/secrets.env" ] && . "$INSTALL_DIR/secrets.env"
         set +a
         cd "$INSTALL_DIR" || exit 1
         "$VENV_DIR/bin/python" -c "import sys; sys.path.insert(0, '.'); import bot.handlers.admin"
-    ) >"$import_log" 2>&1; then
-        print_err "Новый код не импортируется — откатываю на предыдущую версию"
-        tail -n 20 "$import_log"
-        [ -n "$prev_commit" ] && git reset --hard -q "$prev_commit"
-        "$VENV_DIR/bin/pip" install --upgrade -r requirements.txt -q
+    ) >"$INSTALL_DIR/logs/update_import_check.log" 2>&1; then
+        print_ok "Код проверен: импорт работает"
+        return 0
+    fi
+    print_err "Новый код не импортируется"
+    tail -n 20 "$INSTALL_DIR/logs/update_import_check.log"
+    return 1
+}
+
+# Миграции прогоняем на копии базы: если новая версия ломает схему, узнаём
+# об этом до перезапуска и не трогаем рабочую базу.
+update_check_migrations() {
+    local source_db="$INSTALL_DIR/database/vpn_bot.db"
+    [ -f "$source_db" ] || return 0
+    local copy="$INSTALL_DIR/backup/migrate-check-$$.db"
+    cp "${UPDATE_DB_SNAPSHOT:-$source_db}" "$copy" 2>/dev/null || return 0
+    local rc=0
+    if ! (
+        set -a
+        [ -f "$INSTALL_DIR/secrets.env" ] && . "$INSTALL_DIR/secrets.env"
+        set +a
+        cd "$INSTALL_DIR" || exit 1
+        ECLIPSE_DB_PATH="$copy" "$VENV_DIR/bin/python" -c \
+            "import sys; sys.path.insert(0, '.'); from database.migrations import run_migrations; run_migrations()"
+    ) >"$INSTALL_DIR/logs/migrate_check.log" 2>&1; then
+        rc=1
+    fi
+    rm -f "$copy"
+    if [ "$rc" = "1" ]; then
+        print_err "Миграция на копии базы не прошла"
+        tail -n 20 "$INSTALL_DIR/logs/migrate_check.log"
         return 1
     fi
-    print_ok "Код проверен: импорт работает"
+    print_ok "Миграции проверены на копии базы"
+    return 0
+}
 
-    # 7. Перезапуск с проверкой; при неудаче — откат и повторный старт.
+# Юниты systemd тоже обновляем: иначе новые настройки (UMask, NoNewPrivileges)
+# доедут только до свежих установок.
+update_refresh_units() {
+    local changed=0
+    if [ -f "$INSTALL_DIR/$SERVICE_FILE" ] && ! cmp -s "$INSTALL_DIR/$SERVICE_FILE" "/etc/systemd/system/$SERVICE_FILE"; then
+        cp "$INSTALL_DIR/$SERVICE_FILE" "/etc/systemd/system/$SERVICE_FILE" && changed=1
+    fi
+    if [ -f "$INSTALL_DIR/eclipse-ai.service" ] && [ -f /etc/systemd/system/eclipse-ai.service ] \
+        && ! cmp -s "$INSTALL_DIR/eclipse-ai.service" /etc/systemd/system/eclipse-ai.service; then
+        cp "$INSTALL_DIR/eclipse-ai.service" /etc/systemd/system/eclipse-ai.service && changed=1
+    fi
+    if [ "$changed" = "1" ]; then
+        systemctl daemon-reload
+        print_ok "Systemd-юниты обновлены и перечитаны"
+    fi
+}
+
+# Успех = бот дошёл до запуска polling, а не просто «процесс активен»:
+# сервис может подняться и упасть через пару секунд.
+update_restart_and_wait() {
+    local since
+    since="$(date '+%Y-%m-%d %H:%M:%S')"
     systemctl restart eclipse-vpn
     if [ -f /etc/systemd/system/eclipse-ai.service ]; then
         systemctl restart eclipse-ai
     fi
-    local waited=0
-    while [ "$waited" -lt 20 ]; do
+    local i
+    for i in $(seq 1 40); do
         sleep 1
-        waited=$((waited + 1))
-        systemctl is-active --quiet eclipse-vpn && break
+        if journalctl -u eclipse-vpn --since "$since" --no-pager 2>/dev/null | grep -q "Run polling"; then
+            print_ok "Бот перезапущен и начал работу"
+            return 0
+        fi
+        if [ "$i" -ge 20 ] && ! systemctl is-active --quiet eclipse-vpn; then
+            return 1
+        fi
     done
+    return 1
+}
 
-    if systemctl is-active --quiet eclipse-vpn; then
-        print_ok "Бот перезапущен и работает"
+update_rollback() {
+    local prev="$1"
+    if [ -n "$prev" ]; then
+        git reset --hard -q "$prev"
+        print_warn "Код возвращён на предыдущую версию ($prev)"
+    fi
+    "$VENV_DIR/bin/pip" install --upgrade -r requirements.txt -q || true
+    systemctl restart eclipse-vpn || true
+    if [ -n "$UPDATE_DB_SNAPSHOT" ] && [ -f "$UPDATE_DB_SNAPSHOT" ]; then
+        echo "  Если база повреждена миграцией, восстановите копию:"
+        echo "    systemctl stop eclipse-vpn"
+        echo "    cp '$UPDATE_DB_SNAPSHOT' '$INSTALL_DIR/database/vpn_bot.db'"
+        echo "    systemctl start eclipse-vpn"
+    fi
+    echo "  Диагностика: systemctl status eclipse-vpn; journalctl -u eclipse-vpn -n 50"
+}
+
+# ============================================================
+# ПУНКТ 2: БЕЗОПАСНОЕ ОБНОВЛЕНИЕ (fetch + reset + откат)
+# ============================================================
+do_soft_update() {
+    print_header "🔄 Безопасное обновление"
+
+    if [ ! -d "$INSTALL_DIR/.git" ]; then
+        print_err "ECLIPSE Unlimited VPN не установлен в $INSTALL_DIR"
+        return 1
+    fi
+    cd "$INSTALL_DIR" || return 1
+
+    local prev_commit
+    prev_commit="$(git rev-parse HEAD 2>/dev/null)"
+
+    update_snapshot_db
+    if ! update_stash_local; then
+        return 1
+    fi
+
+    local target="origin/main"
+    if [ -n "$TARGET_COMMIT" ]; then
+        target="$TARGET_COMMIT"
+    fi
+
+    if ! git fetch -q origin; then
+        update_restore_stash || true
+        print_err "Не удалось получить обновления с GitHub"
+        return 1
+    fi
+    if ! git reset --hard -q "$target"; then
+        update_restore_stash || true
+        print_err "Не удалось переключить код на $target"
+        return 1
+    fi
+    print_ok "Код обновлён ($target)"
+
+    if ! update_restore_stash; then
+        git reset --hard -q "$target"
+        print_warn "Правки не вернулись из-за конфликта и остались в git stash (git stash list)"
+    fi
+
+    if ! update_install_requirements; then
+        print_err "Не удалось обновить зависимости — откатываю код"
+        [ -n "$prev_commit" ] && git reset --hard -q "$prev_commit"
+        return 1
+    fi
+
+    if ! update_check_import; then
+        print_err "Обновление отменено: код откатывается, база не тронута"
+        [ -n "$prev_commit" ] && git reset --hard -q "$prev_commit"
+        update_install_requirements || true
+        return 1
+    fi
+
+    if ! update_check_migrations; then
+        print_err "Обновление отменено: миграция не прошла на копии, код откачен"
+        [ -n "$prev_commit" ] && git reset --hard -q "$prev_commit"
+        update_install_requirements || true
+        return 1
+    fi
+
+    update_refresh_units
+
+    if update_restart_and_wait; then
         return 0
     fi
 
-    print_err "Бот не запустился — откатываю на предыдущую версию"
-    [ -n "$prev_commit" ] && git reset --hard -q "$prev_commit"
-    "$VENV_DIR/bin/pip" install --upgrade -r requirements.txt -q
-    systemctl restart eclipse-vpn
-    if [ -n "$db_backup" ]; then
-        echo "  Если база повреждена миграцией, восстановите копию: $db_backup"
-    fi
-    echo "  Диагностика: systemctl status eclipse-vpn; journalctl -u eclipse-vpn -n 50"
+    print_err "Бот не начал работу после обновления — откатываю"
+    update_rollback "$prev_commit"
     return 1
 }
 
 # ============================================================
-# ПУНКТ 3: ЖЁСТКАЯ ПЕРЕЗАПИСЬ (git fetch + reset)
+# ПУНКТ 3: ЖЁСТКАЯ ПЕРЕЗАПИСЬ (fetch + reset + clean)
 # ============================================================
 do_hard_reset() {
     print_header "⚠️  Жёсткая перезапись"
@@ -555,7 +674,8 @@ do_hard_reset() {
     fi
 
     echo -e "${RED}Внимание! Все локальные изменения в коде будут перезаписаны.${NC}"
-    echo -e "${YELLOW}config.py и vpn_bot.db затронуты НЕ будут.${NC}"
+    echo -e "${YELLOW}config.py, secrets.env и vpn_bot.db затронуты НЕ будут.${NC}"
+    echo -e "${YELLOW}Неотслеживаемые файлы вне .gitignore будут удалены (git clean).${NC}"
     if [ "$AUTO_MODE" = "1" ]; then
         confirm="y"
     else
@@ -566,37 +686,57 @@ do_hard_reset() {
         return 0
     fi
 
-    cd "$INSTALL_DIR"
+    cd "$INSTALL_DIR" || return 1
 
-    # Жёсткая перезапись: config.py и vpn_bot.db в .gitignore — не затрагиваются
-    git fetch origin -q
+    local prev_commit
+    prev_commit="$(git rev-parse HEAD 2>/dev/null)"
+
+    update_snapshot_db
+
     local target="origin/main"
     if [ -n "$TARGET_COMMIT" ]; then
         target="$TARGET_COMMIT"
     fi
-    git reset --hard "$target" -q
+
+    if ! git fetch -q origin; then
+        print_err "Не удалось получить данные с GitHub"
+        return 1
+    fi
+    if ! git reset --hard -q "$target"; then
+        print_err "Не удалось переключить код на $target"
+        return 1
+    fi
     git clean -fd -q
     print_ok "Код перезаписан ($target)"
 
-    # Обновляем зависимости
-    source "$VENV_DIR/bin/activate"
-    pip install --upgrade -r requirements.txt -q
-    deactivate
-    print_ok "Зависимости обновлены"
-
-    # Перезапуск
-    systemctl restart eclipse-vpn
-    if [ -f /etc/systemd/system/eclipse-ai.service ]; then
-        systemctl restart eclipse-ai
+    if ! update_install_requirements; then
+        print_err "Не удалось обновить зависимости"
+        return 1
     fi
-    sleep 2
 
-    if systemctl is-active --quiet eclipse-vpn; then
-        print_ok "Бот перезапущен и работает!"
-    else
-        print_err "Бот не запустился после перезаписи"
-        echo "  systemctl status eclipse-vpn"
+    if ! update_check_import; then
+        print_err "Код после перезаписи не импортируется — откатываю"
+        [ -n "$prev_commit" ] && git reset --hard -q "$prev_commit"
+        update_install_requirements || true
+        return 1
     fi
+
+    if ! update_check_migrations; then
+        print_err "Миграция не прошла на копии — на рабочую базу не влияю"
+        [ -n "$prev_commit" ] && git reset --hard -q "$prev_commit"
+        update_install_requirements || true
+        return 1
+    fi
+
+    update_refresh_units
+
+    if update_restart_and_wait; then
+        return 0
+    fi
+
+    print_err "Бот не начал работу после перезаписи — откатываю"
+    update_rollback "$prev_commit"
+    return 1
 }
 
 # ============================================================
@@ -639,7 +779,7 @@ show_menu() {
     echo "  ╚═══════════════════════════════════════╝"
     echo -e "${NC}"
     echo "  1) 🚀 Установка"
-    echo "  2) 🔄 Мягкое обновление (git pull)"
+    echo "  2) 🔄 Безопасное обновление (fetch + reset, откат при сбое)"
     echo "  3) ⚠️  Жёсткая перезапись (с GitHub)"
     echo "  4) ⏱  Автообновление через cron (включить)"
     echo ""
