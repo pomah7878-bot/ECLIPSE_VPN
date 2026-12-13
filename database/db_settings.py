@@ -1077,17 +1077,38 @@ _HAPP_ROUTING_WHITELIST_OVERRIDES = {
     "BlockSites": ["geosite:win-spy", "geosite:torrent", "geosite:category-ads"],
 }
 
+# Запасной вариант «Идеальный для РФ», пока IDEAL.JSON не скачан из GitHub
+_HAPP_ROUTING_IDEAL_OVERRIDES = {
+    "DirectSites": [
+        "geosite:private", "geosite:category-ru", "geosite:whitelist",
+        "geosite:apple", "geosite:microsoft", "geosite:steam", "geosite:epicgames",
+        "geosite:riot", "geosite:origin", "geosite:escapefromtarkov", "geosite:faceit",
+    ],
+    "DirectIp": ["geoip:private", "geoip:direct", "geoip:whitelist"],
+    "ProxySites": [
+        "geosite:category-geoblock-ru", "geosite:ai", "geosite:youtube", "geosite:telegram",
+        "geosite:discord", "geosite:github", "geosite:google-play", "geosite:google-deepmind",
+        "geosite:twitch", "geosite:pinterest",
+    ],
+    "ProxyIp": ["geoip:telegram", "geoip:discord"],
+    "BlockSites": ["geosite:category-ads-all", "geosite:win-spy", "geosite:torrent"],
+}
+
 
 # --- live geo profile v1.143 ---
 _LIVE_PROFILE_URL = "https://raw.githubusercontent.com/pomah7878-bot/eclipse-routing/main/HAPP/DEFAULT.JSON"
 INCY_AUTOROUTING_URL = _LIVE_PROFILE_URL
-# Варианты дефолтного профиля: «Умный» (RU напрямую, остальное через прокси) и «БС»
-# (напрямую только банки/госсервисы из whitelist, всё остальное через прокси)
+# Варианты дефолтного профиля:
+#  • «Умный»      — RU напрямую, остальное через прокси;
+#  • «БС»         — напрямую только банки/госсервисы из whitelist;
+#  • «Идеальный»  — максимально разгруженный туннель для России: RU, CDN и игры напрямую,
+#                   заблокированное через прокси, реклама и трекеры блокируются.
 _LIVE_PROFILE_URLS = {
     'smart': _LIVE_PROFILE_URL,
     'whitelist': _LIVE_PROFILE_URL.replace('DEFAULT.JSON', 'WHITELIST.JSON'),
+    'ideal': _LIVE_PROFILE_URL.replace('DEFAULT.JSON', 'IDEAL.JSON'),
 }
-HAPP_ROUTING_VARIANTS = ('smart', 'whitelist')
+HAPP_ROUTING_VARIANTS = ('smart', 'whitelist', 'ideal')
 _LIVE_PROFILE_TTL = 3600
 _live_profile_cache = {v: {"data": None, "ts": 0.0, "busy": False} for v in HAPP_ROUTING_VARIANTS}
 
@@ -1299,11 +1320,19 @@ def get_default_happ_routing_profile_json(variant=None) -> str:
             name = name.replace('🧭', '🏦').replace('Умный режим', 'БС режим')
         else:
             name = f"🏦 БС · {name}"
+    elif variant == 'ideal':
+        _id_name = get_setting('happ_routing_profile_name_ideal', '')
+        if _id_name:
+            name = _id_name
+        else:
+            name = f"🇷🇺 Идеальный для РФ · {name}"
     profile = {'Name': name}
     live = _get_live_profile(variant)
     profile.update(_HAPP_ROUTING_DEFAULT_TEMPLATE)
     if (variant or get_happ_routing_variant()) == 'whitelist':
         profile.update(_HAPP_ROUTING_WHITELIST_OVERRIDES)
+    elif (variant or get_happ_routing_variant()) == 'ideal':
+        profile.update(_HAPP_ROUTING_IDEAL_OVERRIDES)
     if live:
         profile.update({k: v for k, v in live.items() if k not in ('Name', 'LastUpdated')})
     return _json.dumps(profile, ensure_ascii=False)

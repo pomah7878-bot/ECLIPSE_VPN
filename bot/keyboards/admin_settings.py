@@ -639,6 +639,10 @@ def happ_routing_menu_kb() -> InlineKeyboardMarkup:
             InlineKeyboardButton(text=('✅ ' if variant == 'whitelist' else '') + '🏦 БС (whitelist)',
                                  callback_data='admin_set_happ_routing_variant:whitelist'),
         )
+        builder.row(InlineKeyboardButton(
+            text=('✅ ' if variant == 'ideal' else '') + '🇷🇺 Идеальный для РФ (максимум для России)',
+            callback_data='admin_set_happ_routing_variant:ideal',
+        ))
 
     if not profile_json:
         from database.requests import get_routing_user_choice_enabled
