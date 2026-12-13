@@ -80,3 +80,4 @@ site_verification/
 /setup_ru_voice.ps1
 /*.apk
 /database/marketplace_documents/
+/ecl-tmp-*/

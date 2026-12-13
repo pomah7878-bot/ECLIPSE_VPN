@@ -25,7 +25,12 @@
 
 ## 📸 Как это выглядит
 
-<p align="center"><img src="assets/screenshots.png" alt="Главный экран бота, админ-панель и Telegram Mini App" width="100%"></p>
+<p align="center">
+  <img src="assets/bot-main.png" alt="Главный экран бота: подписка, трафик, срок и кнопки" height="600">
+  &nbsp;&nbsp;&nbsp;
+  <img src="assets/admin-panel.png" alt="Админ-панель: состояние, деньги, клиенты, оплаты и ключи" height="600">
+</p>
+<p align="center"><sub>Главный экран бота · Админ-панель</sub></p>
 
 ## ✅ Работает бесплатно, без лицензии
 

@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_tmp = tempfile.mkdtemp()
+from tests._temp import make_temp_dir
+_tmp = make_temp_dir()
 os.environ["ECLIPSE_DB_PATH"] = os.path.join(_tmp, "panel.t.db")
 os.environ.setdefault("SUPPORT_API_TOKEN", "dummy")
 

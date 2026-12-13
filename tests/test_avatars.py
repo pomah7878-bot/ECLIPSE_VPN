@@ -6,7 +6,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ["ECLIPSE_DB_PATH"] = os.path.join(tempfile.mkdtemp(), "avatars.db")
+from tests._temp import make_temp_dir
+os.environ["ECLIPSE_DB_PATH"] = os.path.join(make_temp_dir(), "avatars.db")
 
 from database.migrations import LATEST_VERSION, get_current_version, run_migrations  # noqa: E402
 from database.db_avatars import get_custom_avatar, set_custom_avatar, delete_custom_avatar  # noqa: E402
