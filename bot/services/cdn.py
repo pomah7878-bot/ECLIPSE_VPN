@@ -738,24 +738,40 @@ async def get_connection_links(client, key_id: int, sub_id: str) -> str:
 async def merge_cdn_into_subscription(body: bytes, key: Dict[str, Any], forward_headers: Dict[str, str], session_factory) -> bytes:
     """Если у ключа активен CDN-пакет, добавляет CDN-ссылки в подписку клиента.
 
-    CDN-клиент панели имеет собственный subId, поэтому его ссылки берём отдельным запросом."""
+    CDN-клиент панели имеет собственный subId, поэтому его ссылки берём отдельным
+    запросом. Сначала через API панели (/panel/api/clients/subLinks) — он быстрый
+    и работает, даже если публичный subscription-порт закрыт файрволом для сервера
+    бота. Только если API не вернул ссылки, пробуем публичный URL с коротким
+    таймаутом: старый код качал только URL и на закрытом порту тратил 8 секунд
+    внутри подписки, из-за чего Happ обрывал запрос (499) и «не обновлялся».
+    """
     if not key or not key.get("id") or not key.get("sub_id") or not key.get("server_id"):
         return body
     pack = db_cdn.get_pack(int(key["id"]))
     if not pack or pack["status"] != db_cdn.STATUS_ACTIVE:
         return body
-    import aiohttp
     from bot.services.vpn_api import get_client
     client = await get_client(int(key["server_id"]))
-    url = await client.build_subscription_url(cdn_sub_id(key["sub_id"]))
-    if not url:
+    extra = b""
+    try:
+        links = await client.get_subscription_link(cdn_sub_id(key["sub_id"]))
+        if links:
+            extra = str(links).encode("utf-8")
+    except Exception as e:  # noqa: BLE001
+        logger.debug("CDN: API subLinks не сработал для ключа %s: %s", key.get("id"), e)
+    if not extra:
+        import aiohttp
+        url = await client.build_subscription_url(cdn_sub_id(key["sub_id"]))
+        if not url:
+            return body
+        async with session_factory() as session:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=3), headers=forward_headers) as resp:
+                if resp.status != 200:
+                    logger.info("CDN: подписка CDN-клиента вернула %s для ключа %s", resp.status, key.get("id"))
+                    return body
+                extra = await resp.read()
+    if not extra:
         return body
-    async with session_factory() as session:
-        async with session.get(url, timeout=aiohttp.ClientTimeout(total=8), headers=forward_headers) as resp:
-            if resp.status != 200:
-                logger.info("CDN: подписка CDN-клиента вернула %s для ключа %s", resp.status, key.get("id"))
-                return body
-            extra = await resp.read()
     return merge_subscription_bodies(body, extra)
 
 
