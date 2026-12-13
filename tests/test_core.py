@@ -7,7 +7,8 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_tmp = tempfile.mkdtemp()
+from tests._temp import make_temp_dir
+_tmp = make_temp_dir()
 os.environ["ECLIPSE_DB_PATH"] = os.path.join(_tmp, "t.db")  # до импорта database.*
 
 from database.migrations import LATEST_VERSION, get_current_version, run_migrations  # noqa: E402
@@ -344,7 +345,7 @@ class WebLogoTest(unittest.TestCase):
         import time
         from PIL import Image
         from bot.utils.web_logo import build_favicons
-        d = tempfile.mkdtemp()
+        d = make_temp_dir()
         ico = lambda: Image.open(os.path.join(d, "favicon-32x32.png")).convert("RGBA")
         self.assertFalse(build_favicons(d))  # логотипа нет — иконку не трогаем
         # квадратный логотип — круглая иконка
@@ -358,7 +359,7 @@ class WebLogoTest(unittest.TestCase):
         self.assertTrue(build_favicons(d, force=True))
         self.assertGreater(ico().getpixel((3, 16))[3], 200)   # левый край надписи на месте (круг его срезал бы)
         # своя иконка админа: при запуске не трогаем, при загрузке логотипа в боте — пересобираем
-        e = tempfile.mkdtemp()
+        e = make_temp_dir()
         Image.new("RGB", (300, 300), (0, 200, 0)).save(os.path.join(e, "logo.png"))
         own = os.path.join(e, "favicon.ico")
         Image.new("RGB", (32, 32), (1, 2, 3)).save(own, format="ICO")
@@ -2218,7 +2219,7 @@ class ClientUpdateTest(unittest.IsolatedAsyncioTestCase):
         from aiohttp.test_utils import make_mocked_request
         import bot.webapp.server as srv
 
-        d = tempfile.mkdtemp()
+        d = make_temp_dir()
         req = make_mocked_request("GET", "/")
         with patch.object(srv, "_client_update_dir", return_value=d):
             self.assertEqual((await srv.handle_client_update_info(req)).status, 404)
@@ -4212,7 +4213,7 @@ class SeoTest(unittest.IsolatedAsyncioTestCase):
         from unittest.mock import patch
         from aiohttp.test_utils import TestClient, TestServer
         import bot.webapp.server as srv
-        d = tempfile.mkdtemp()
+        d = make_temp_dir()
         with open(os.path.join(d, "yandex_7306692f4273f3d0.html"), "w") as f:
             f.write("<html><body>Verification: 7306692f4273f3d0</body></html>")
         with patch.object(srv, "_VERIFICATION_DIR", d):
