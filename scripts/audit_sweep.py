@@ -148,6 +148,13 @@ check(
 # ── Фирменные иконки ──────────────────────────────────────────────────────
 brand_mw = text("bot/middlewares/button_colors.py")
 check(
+    "вариант «Идеальный для РФ» доступен",
+    "'ideal'" in text("database/db_settings.py")
+    and "IDEAL.JSON" in text("database/db_settings.py")
+    and "key_routing_set:{key_id}:ideal" in text("bot/handlers/user/key_routing.py"),
+)
+
+check(
     "иконки применяются без лицензии",
     "button_icons.style_markup" in brand_mw and "not icons_applied" in brand_mw,
 )

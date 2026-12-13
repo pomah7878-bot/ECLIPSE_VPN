@@ -6,7 +6,7 @@ from bot.utils.text import safe_edit_or_send
 
 router = Router()
 
-VARIANT_TITLES = {'smart': '🧠 Умный', 'whitelist': '🏦 БС'}
+VARIANT_TITLES = {'smart': '🧠 Умный', 'whitelist': '🏦 БС', 'ideal': '🇷🇺 Идеальный для РФ'}
 
 
 def _screen(key_id: int, telegram_id: int):
@@ -22,6 +22,9 @@ def _screen(key_id: int, telegram_id: int):
         "Подходит большинству.\n"
         "• 🏦 <b>БС</b> — напрямую только банки, Госуслуги, операторы и маркетплейсы, "
         "остальное через VPN. Попробуйте, если банковские приложения или Госуслуги не открываются.\n"
+        "• 🇷🇺 <b>Идеальный для РФ</b> — всё российское, CDN и игры напрямую, "
+        "заблокированное и AI через VPN, реклама и трекеры блокируются. "
+        "Рекомендуем для России.\n"
         "• 🔄 <b>Как у всех</b> — вариант, который выбрал администратор "
         f"(сейчас: {VARIANT_TITLES.get(default, default)}).\n\n"
         f"Сейчас у вас: <b>{VARIANT_TITLES.get(current, current)}</b>"
@@ -53,6 +56,8 @@ def _screen(key_id: int, telegram_id: int):
                               callback_data=f'key_routing_set:{key_id}:smart'),
          InlineKeyboardButton(text=mark(own == 'whitelist') + VARIANT_TITLES['whitelist'],
                               callback_data=f'key_routing_set:{key_id}:whitelist')],
+        [InlineKeyboardButton(text=mark(own == 'ideal') + VARIANT_TITLES['ideal'],
+                              callback_data=f'key_routing_set:{key_id}:ideal')],
         [InlineKeyboardButton(text=mark(own is None) + '🔄 Как у всех',
                               callback_data=f'key_routing_set:{key_id}:default')],
         [InlineKeyboardButton(text='⬅️ Назад', callback_data=f'key:{key_id}'),
