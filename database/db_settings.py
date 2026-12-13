@@ -1324,6 +1324,8 @@ def get_default_happ_routing_profile_json(variant=None) -> str:
         _id_name = get_setting('happ_routing_profile_name_ideal', '')
         if _id_name:
             name = _id_name
+        elif 'Умный режим' in name:
+            name = name.replace('🧭', '🇷🇺').replace('Умный режим', 'Идеальный режим')
         else:
             name = f"🇷🇺 Идеальный для РФ · {name}"
     profile = {'Name': name}
