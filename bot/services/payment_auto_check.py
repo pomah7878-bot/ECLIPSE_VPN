@@ -417,6 +417,15 @@ async def run_payment_auto_check_scheduler(bot: Any) -> None:
             raise
         except Exception as error:
             logger.error("Ошибка отложенного удаления клиентов с панели: %s", error, exc_info=True)
+        try:
+            from database.db_payments import cancel_stale_pending_orders
+            _stale = cancel_stale_pending_orders()
+            if _stale:
+                logger.info("Отменено %s давних pending-заказов (старше 7 дней)", _stale)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            logger.error("Ошибка отмены давних pending-заказов: %s", error, exc_info=True)
         await asyncio.sleep(60)
 
 
