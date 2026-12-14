@@ -605,8 +605,8 @@ def create_pending_order(
         cursor = conn.execute("""
             INSERT INTO payments 
             (user_id, tariff_id, order_id, payment_type, vpn_key_id, 
-             amount_cents, amount_stars, period_days, status, paid_at)
-            VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, 'pending', NULL)
+             amount_cents, amount_stars, period_days, status, paid_at, created_at)
+            VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, 'pending', NULL, CURRENT_TIMESTAMP)
         """, (
             user_id, tariff_id, payment_type, vpn_key_id,
             tariff['price_cents'] if tariff else 0,
@@ -658,8 +658,8 @@ def create_paid_order_external(
             conn.execute("""
                 INSERT INTO payments 
                 (user_id, tariff_id, order_id, payment_type, vpn_key_id, 
-                 amount_cents, amount_stars, period_days, status, paid_at)
-                VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 'pending', NULL)
+                 amount_cents, amount_stars, period_days, status, paid_at, created_at)
+                VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 'pending', NULL, CURRENT_TIMESTAMP)
             """, (
                 user_id, tariff_id, order_id, payment_type,
                 amount_cents, amount_stars, period_days
@@ -669,6 +669,46 @@ def create_paid_order_external(
     except Exception as e:
         logger.error(f"Ошибка создания external order {order_id}: {e}")
         return False
+
+
+def get_pending_cards_orders_for_reconcile(
+    *,
+    min_age_seconds: int = 120,
+    max_age_seconds: int = 72 * 3600,
+    limit: int = 20,
+) -> List[Dict[str, Any]]:
+    """Pending-заказы Telegram Payments («cards») для фоновой сверки с ЮKassa.
+
+    Telegram иногда не присылает боту successful_payment — тогда заказ висит
+    «pending», хотя деньги в ЮKassa уже списаны. Сверка берёт только заказы с
+    известным временем создания (created_at), старше min_age_seconds (чтобы не
+    обогнать обычное подтверждение от Telegram) и не старше max_age_seconds.
+    Возвращает от новых к старым: при нескольких попытках оплаты платёж должен
+    привязаться к последнему заказу.
+    """
+    try:
+        with get_db() as conn:
+            rows = conn.execute(
+                """
+                SELECT p.*, u.telegram_id AS user_telegram_id
+                FROM payments p
+                JOIN users u ON u.id = p.user_id
+                WHERE p.payment_type = 'cards'
+                  AND p.status = 'pending'
+                  AND COALESCE(p.amount_cents, 0) > 0
+                  AND p.created_at IS NOT NULL
+                  AND p.created_at <= datetime('now', ?)
+                  AND p.created_at >= datetime('now', ?)
+                ORDER BY p.created_at DESC, p.id DESC
+                LIMIT ?
+                """,
+                (f"-{int(min_age_seconds)} seconds", f"-{int(max_age_seconds)} seconds", int(limit)),
+            ).fetchall()
+            return [dict(r) for r in rows]
+    except Exception as e:
+        logger.error(f"Ошибка выборки pending cards-заказов для сверки: {e}")
+        return []
+
 
 def mark_app_client(user_id: int, order_id: Optional[str] = None) -> None:
     """Запоминает, что клиент (и этот платёж) пришёл из приложения."""
