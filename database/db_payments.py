@@ -746,6 +746,32 @@ def get_pending_cards_orders_for_user(
         return []
 
 
+def cancel_stale_cards_orders(*, max_age_seconds: int = 14 * 24 * 3600) -> int:
+    """Отменяет давние pending-заказы Telegram Payments («cards»).
+
+    Сверка ищет оплату в ЮKassa за 14 дней; если за это время платёж так и не
+    нашёлся, держать заказ «pending» бессмысленно — он засоряет отчёты и
+    админку. Заказы без created_at (до миграции 183) не трогаем: по ним нельзя
+    судить о возрасте.
+    """
+    try:
+        with get_db() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE payments SET status = 'canceled'
+                WHERE payment_type = 'cards'
+                  AND status = 'pending'
+                  AND created_at IS NOT NULL
+                  AND created_at < datetime('now', ?)
+                """,
+                (f"-{int(max_age_seconds)} seconds",),
+            )
+            return int(cursor.rowcount or 0)
+    except Exception as e:
+        logger.error(f"Ошибка отмены давних pending cards-заказов: {e}")
+        return 0
+
+
 def mark_app_client(user_id: int, order_id: Optional[str] = None) -> None:
     """Запоминает, что клиент (и этот платёж) пришёл из приложения."""
     with get_db() as conn:

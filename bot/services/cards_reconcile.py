@@ -32,11 +32,12 @@ logger = logging.getLogger(__name__)
 
 YOOKASSA_API_URL = "https://api.yookassa.ru/v3/payments"
 RECONCILE_MIN_AGE_SECONDS = 120
-RECONCILE_MAX_AGE_SECONDS = 72 * 3600
+RECONCILE_MAX_AGE_SECONDS = 14 * 24 * 3600
+RECONCILE_STALE_AFTER_SECONDS = 14 * 24 * 3600
 RECONCILE_LIMIT = 20
 RECONCILE_INTERVAL_SECONDS = 180
 PAYMENT_GRACE_BEFORE_SECONDS = 300
-PAYMENT_MAX_DELAY_AFTER_ORDER_SECONDS = 72 * 3600
+PAYMENT_MAX_DELAY_AFTER_ORDER_SECONDS = 14 * 24 * 3600
 _TELEGRAM_CMS = "telegram_bot_apiv3"
 _MAX_PAGES = 20
 
@@ -136,6 +137,13 @@ def _get_pending_orders_for_user(telegram_id: int, **kwargs: Any) -> List[Dict[s
     from database.db_payments import get_pending_cards_orders_for_user
 
     return get_pending_cards_orders_for_user(int(telegram_id), **kwargs)
+
+
+def cancel_expired_cards_orders(*, max_age_seconds: int = RECONCILE_STALE_AFTER_SECONDS) -> int:
+    """Отменяет давние pending-заказы cards, оплата по которым так и не нашлась."""
+    from database.db_payments import cancel_stale_cards_orders
+
+    return cancel_stale_cards_orders(max_age_seconds=max_age_seconds)
 
 
 def _find_order_by_yookassa_id(payment_id: str) -> Optional[Dict[str, Any]]:
@@ -444,6 +452,18 @@ async def run_cards_reconcile_scheduler(bot: Any) -> None:
             summary = await reconcile_pending_cards(bot)
             if summary["queued"] or summary["completed"] or summary["errors"]:
                 logger.info("Сверка Telegram-платежей (cards): %s", summary)
+            try:
+                expired = cancel_expired_cards_orders()
+                if expired:
+                    logger.info(
+                        "Сверка Telegram-платежей: отменено %s давних pending-заказов cards "
+                        "(оплата в ЮKassa не найдена за 14 дней)",
+                        expired,
+                    )
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:  # noqa: BLE001
+                logger.error("Ошибка отмены давних pending-заказов cards: %s", error, exc_info=True)
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001
@@ -458,6 +478,8 @@ __all__ = [
     "RECONCILE_LIMIT",
     "RECONCILE_MAX_AGE_SECONDS",
     "RECONCILE_MIN_AGE_SECONDS",
+    "RECONCILE_STALE_AFTER_SECONDS",
+    "cancel_expired_cards_orders",
     "check_user_telegram_payments",
     "find_telegram_payments",
     "reconcile_pending_cards",
