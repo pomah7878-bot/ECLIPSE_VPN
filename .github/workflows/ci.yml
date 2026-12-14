@@ -99,6 +99,10 @@ jobs:
         run: |
           python -m unittest tests.test_web_security -v
 
+      - name: App page placeholder tests (/app stub, own-app redirect)
+        run: |
+          python -m unittest tests.test_app_page -v
+
       - name: Button icons tests (branding)
         run: |
           python -m unittest tests.test_button_icons -v

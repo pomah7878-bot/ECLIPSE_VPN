@@ -177,6 +177,13 @@ check(
     and "upsert_knowledge_article" in text("database/knowledge_base.py")
     and "_CARDS_PAYMENT_NOTE" in text("bot/handlers/user/payments/yookassa.py"),
 )
+check(
+    "страница-заглушка приложения (/app) вместо 404",
+    os.path.exists("bot/webapp/templates/app_stub.html")
+    and "_app_stub_response" in text("bot/webapp/server.py")
+    and "_app_page_mode" in text("bot/webapp/server.py")
+    and "app_stub.html" in text("bot/webapp/server.py"),
+)
 
 check(
     "иконки применяются без лицензии",
