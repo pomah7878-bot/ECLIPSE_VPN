@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b0b0f">
+<title>{{TITLE}}</title>
+<meta name="description" content="Приложение {{BRAND}} скоро появится. Пока подключайтесь через Happ, INCY или Karing — ключи и подписка те же, что в боте.">
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root {
+    --bg: #07070b;
+    --ink: #f3f0ea;
+    --muted: #b6b3c0;
+    --dim: #8b8896;
+    --gold: #e9be6c;
+    --gold-deep: #c9922e;
+    --line: rgba(255, 255, 255, 0.08);
+    --card: rgba(255, 255, 255, 0.035);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+  .glow { position: fixed; border-radius: 50%; filter: blur(90px); pointer-events: none; z-index: 0; }
+  .glow-a { width: 560px; height: 560px; top: -260px; left: 50%; transform: translateX(-50%); background: rgba(233, 190, 108, 0.16); }
+  .glow-b { width: 420px; height: 420px; right: -180px; bottom: -220px; background: rgba(110, 92, 255, 0.10); }
+  .wrap { position: relative; z-index: 1; max-width: 760px; margin: 0 auto; padding: 26px 20px 46px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .brand { display: inline-flex; align-items: center; gap: 11px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 17px; letter-spacing: 0.2px; }
+  .brand .logo { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); background: #12121a; }
+  .badge { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px; border: 1px solid rgba(233, 190, 108, 0.34); background: rgba(233, 190, 108, 0.08); color: var(--gold); font-size: 12px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; white-space: nowrap; }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px rgba(233, 190, 108, 0.9); animation: pulse 2.4s ease-in-out infinite; }
+  .hero { text-align: center; padding: 44px 0 8px; animation: rise 0.6s ease both; }
+  .eyebrow { display: inline-block; margin-bottom: 16px; font-size: 12px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: var(--gold); }
+  h1 { font-size: clamp(32px, 7.4vw, 52px); line-height: 1.06; font-weight: 800; letter-spacing: -1px; }
+  h1 .gold { background: linear-gradient(120deg, #f6d892 0%, var(--gold) 45%, #c58d2e 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { max-width: 580px; margin: 20px auto 0; font-size: 16.5px; line-height: 1.6; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 28px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 15px 26px; border-radius: 14px; font-size: 15.5px; font-weight: 700; text-decoration: none; transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease; }
+  .btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+  .btn-gold { color: #1a1308; background: linear-gradient(135deg, #f2ca78 0%, #dca744 55%, #c08a2b 100%); box-shadow: 0 10px 28px rgba(201, 146, 46, 0.28), inset 0 1px 0 rgba(255,255,255,0.35); }
+  .btn-ghost { color: #e7e3f0; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); }
+  .btn:hover { transform: translateY(-2px); }
+  .btn-gold:hover { box-shadow: 0 14px 34px rgba(201, 146, 46, 0.38), inset 0 1px 0 rgba(255,255,255,0.35); }
+  .btn-ghost:hover { background: rgba(255, 255, 255, 0.09); }
+  .btn:active { transform: translateY(0); }
+  .platforms { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin: 24px 0 0; list-style: none; }
+  .platforms li { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); color: #cfccd8; font-size: 13px; font-weight: 600; }
+  .platforms .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 8px rgba(233, 190, 108, 0.8); }
+  .card { margin-top: 34px; padding: 24px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); text-align: left; animation: rise 0.6s 0.09s ease both; }
+  .card h2 { font-size: 12px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--dim); margin-bottom: 16px; }
+  .list { list-style: none; display: grid; gap: 16px; }
+  .list li { display: flex; align-items: flex-start; gap: 13px; }
+  .list .ico { flex: 0 0 36px; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 11px; background: rgba(233, 190, 108, 0.10); border: 1px solid rgba(233, 190, 108, 0.20); font-size: 16px; }
+  .list b { display: block; font-size: 15px; color: var(--ink); margin-bottom: 2px; }
+  .list span.txt { display: block; font-size: 13.5px; line-height: 1.5; color: var(--dim); }
+  .note { margin-top: 22px; text-align: center; font-size: 12.5px; line-height: 1.55; color: var(--dim); padding: 0 8px; }
+  .foot { margin-top: 26px; text-align: center; font-size: 11.5px; letter-spacing: 0.3px; color: #6f6c7a; }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+  @media (max-width: 560px) {
+    .wrap { padding: 20px 16px 38px; }
+    .hero { padding-top: 34px; }
+    .actions { flex-direction: column; align-items: stretch; }
+    .btn { width: 100%; }
+    .card { padding: 20px 17px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="glow glow-a" aria-hidden="true"></div>
+  <div class="glow glow-b" aria-hidden="true"></div>
+  <main class="wrap">
+    <header class="top">
+      <a class="brand" href="{{SHOP_URL}}">
+        <img class="logo" src="/static/logo.svg" onerror="this.onerror=null;this.src='/static/logo.png'" alt="">
+        <span>{{BRAND}}</span>
+      </a>
+      <span class="badge">Скоро</span>
+    </header>
+
+    <section class="hero">
+      <div class="eyebrow">📱 Приложение в разработке</div>
+      <h1>Приложение {{BRAND}}<br><span class="gold">скоро появится</span></h1>
+      <p class="lead">Мы уже готовим приложение для Android, Windows и Android TV. Пока оно в разработке — подключиться можно прямо сейчас: те же ключи и подписка работают в Happ, INCY и Karing.</p>
+      <div class="actions">
+        {{PRIMARY_BUTTON}}
+        {{SECONDARY_BUTTON}}
+      </div>
+      <ul class="platforms" aria-label="Платформы в разработке">
+        <li><span class="dot"></span>Android</li>
+        <li><span class="dot"></span>Windows</li>
+        <li><span class="dot"></span>Android TV</li>
+      </ul>
+    </section>
+
+    <section class="card" aria-label="Что уже доступно">
+      <h2>Что уже доступно</h2>
+      <ul class="list">
+        <li>
+          <span class="ico" aria-hidden="true">🔑</span>
+          <div><b>Ключи и подписка</b><span class="txt">Остаются в Telegram-боте — покупать или продлевать заново не нужно.</span></div>
+        </li>
+        <li>
+          <span class="ico" aria-hidden="true">⚡</span>
+          <div><b>Подключение за минуту</b><span class="txt">Happ, INCY или Karing: ссылка и инструкция — в боте.</span></div>
+        </li>
+        <li>
+          <span class="ico" aria-hidden="true">💳</span>
+          <div><b>Оплата и личный кабинет</b><span class="txt">Работают на сайте — тарифы, продление и история платежей на месте.</span></div>
+        </li>
+      </ul>
+    </section>
+
+    <p class="note">Как только приложение будет готово, здесь появится ссылка на скачивание — просто откройте эту страницу ещё раз позже.</p>
+    <footer class="foot">{{BRAND}} · страница приложения</footer>
+  </main>
+</body>
+</html>

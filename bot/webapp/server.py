@@ -7029,10 +7029,99 @@ async def handle_awg_file(request: web.Request) -> web.Response:
     return resp
 
 
+def _app_page_mode() -> tuple:
+    """Как отвечать на /app: ("templates"|"redirect"|"stub", ссылка на своё приложение).
+
+    templates — главная установка с настроенным своим приложением: отдаём
+    встроенный лендинг приложений (как раньше). redirect — партнёрская
+    установка со ссылкой «Своё приложение»: перенаправляем на неё, чтобы
+    белый лейбл не показывал чужой лендинг. stub — приложение не настроено
+    (или ссылка ведёт на этот же /app): показываем брендированную заглушку
+    «Приложение скоро появится» вместо ошибки 404.
+    """
+    from urllib.parse import urlparse
+
+    from database.requests import get_effective_own_app_url, get_effective_webapp_url
+
+    own = (get_effective_own_app_url() or "").strip()
+    if not own:
+        return "stub", ""
+    try:
+        from bot.services.license import is_license_server
+        is_main = bool(is_license_server())
+    except Exception:
+        is_main = False
+    if is_main:
+        return "templates", own
+    site = (get_effective_webapp_url() or "").strip()
+    if site:
+        target, base = urlparse(own), urlparse(site)
+        if target.netloc.lower() == base.netloc.lower() and (target.path.rstrip("/") or "") in (
+            "", "/app", "/app/phone", "/app/windows", "/app/tv", "/app/login",
+        ):
+            return "stub", ""
+    return "redirect", own
+
+
+def _app_stub_response() -> web.Response:
+    """Брендированная страница-заглушка, пока приложение не подключено."""
+    from database.requests import get_effective_brand_name, get_effective_webapp_url
+
+    brand = (get_effective_brand_name() or "").strip() or "VPN"
+    site = (get_effective_webapp_url() or "").strip().rstrip("/")
+    shop_url = f"{site}/shop" if site else "/shop"
+    try:
+        from bot.utils.runtime_state import get_bot_username
+        bot_username = (get_bot_username() or "").strip().lstrip("@")
+    except Exception:
+        bot_username = ""
+    bot_url = f"https://t.me/{bot_username}" if bot_username else ""
+
+    esc = lambda value: _html_module.escape(str(value), quote=True)
+    if bot_url:
+        primary = (
+            f'<a class="btn btn-gold" href="{esc(bot_url)}" target="_blank" rel="noopener">'
+            'Открыть Telegram-бота</a>'
+        )
+        secondary = f'<a class="btn btn-ghost" href="{esc(shop_url)}">Как подключиться</a>'
+    else:
+        primary = f'<a class="btn btn-gold" href="{esc(shop_url)}">Перейти на сайт</a>'
+        secondary = ""
+
+    page_path = os.path.join(_TEMPLATES_DIR, "app_stub.html")
+    try:
+        with open(page_path, "r", encoding="utf-8") as fh:
+            page = fh.read()
+    except OSError:
+        page = (
+            '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<title>{{TITLE}}</title></head>'
+            '<body style="font-family:sans-serif;padding:32px;text-align:center">'
+            '<h1>{{TITLE}}</h1><p>Приложение скоро появится. Пока подключайтесь через '
+            'Happ, INCY или Karing — инструкция в боте.</p>'
+            '<p><a href="{{SHOP_URL}}">Перейти на сайт</a></p></body></html>'
+        )
+    page = (
+        page.replace("{{TITLE}}", esc(f"{brand} — приложение скоро появится"))
+        .replace("{{BRAND}}", esc(brand))
+        .replace("{{SHOP_URL}}", esc(shop_url))
+        .replace("{{PRIMARY_BUTTON}}", primary)
+        .replace("{{SECONDARY_BUTTON}}", secondary)
+    )
+    resp = web.Response(text=page, content_type="text/html")
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
+
+
 async def _serve_app_page(template: str) -> web.Response:
-    from database.requests import get_effective_own_app_url
-    if not get_effective_own_app_url():
-        return web.Response(text="404: Not Found", status=404)
+    mode, own = _app_page_mode()
+    if mode == "stub":
+        return _app_stub_response()
+    if mode == "redirect":
+        raise web.HTTPFound(own)
     page_path = os.path.join(_TEMPLATES_DIR, template)
     if not os.path.exists(page_path):
         return web.Response(text="<h1>App page not found</h1>", status=404)
@@ -7042,7 +7131,7 @@ async def _serve_app_page(template: str) -> web.Response:
 
 
 async def handle_app_page(request: web.Request) -> web.Response:
-    """GET /app — премиальный лендинг приложений ECLIPSE."""
+    """GET /app — лендинг приложений или заглушка, пока приложения нет."""
     return await _serve_app_page("app_premium.html")
 
 
@@ -7068,9 +7157,9 @@ async def handle_app_android_redirect(request: web.Request) -> web.Response:
 async def handle_app_login_page(request: web.Request) -> web.Response:
     """GET /app/login — мост из кнопки бота в приложение: Telegram не открывает
     свои схемы ссылок напрямую. Код лежит после # и на сервер не приходит."""
-    from database.requests import get_effective_own_app_url
-    if not get_effective_own_app_url():
-        return web.Response(text="404: Not Found", status=404)
+    mode, _own = _app_page_mode()
+    if mode != "templates":
+        raise web.HTTPFound("/app")
     return web.FileResponse(os.path.join(_TEMPLATES_DIR, "app_login.html"))
 
 
