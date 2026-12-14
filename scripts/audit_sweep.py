@@ -166,10 +166,12 @@ check(
 check(
     "AI-помощник знает про оплату картой и проверку платежей",
     "_check_cards_payments_for_ai" in text("ai_support_main.py")
+    and "_automatic_payment_check_block" in text("ai_support_main.py")
     and "cards_reconcile" in text("ai_support_main.py")
     and "Оплата картой" in text("ai_support_main.py")
     and "check_payment_now" in text("ai_support_main.py")
     and "PAYMENT_CARD_KB_TITLE" in text("ai_support_main.py")
+    and "upsert_knowledge_article" in text("database/knowledge_base.py")
     and "_CARDS_PAYMENT_NOTE" in text("bot/handlers/user/payments/yookassa.py"),
 )
 

@@ -75,6 +75,39 @@ def add_knowledge_article(
         return cursor.lastrowid
 
 
+def upsert_knowledge_article(
+    title: str,
+    content: str,
+    category: Optional[str] = None,
+) -> int:
+    """Создаёт статью или обновляет существующую с тем же заголовком.
+
+    Если текст не изменился — ничего не делает (эмбеддинг не пересчитывается).
+    """
+    from database.connection import get_db
+
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, content FROM knowledge_base WHERE title = ? ORDER BY id LIMIT 1",
+            (title,),
+        ).fetchone()
+    if row and (row["content"] or "") == content:
+        return int(row["id"])
+    embedding = _embed(content, is_query=False)
+    with get_db() as conn:
+        if row:
+            conn.execute(
+                "UPDATE knowledge_base SET content = ?, category = ?, embedding = ?, is_active = 1 WHERE id = ?",
+                (content, category, json.dumps(embedding), row["id"]),
+            )
+            return int(row["id"])
+        cursor = conn.execute(
+            "INSERT INTO knowledge_base (title, content, category, embedding) VALUES (?, ?, ?, ?)",
+            (title, content, category, json.dumps(embedding)),
+        )
+        return cursor.lastrowid
+
+
 def search_knowledge_base(query: str, top_k: int = 3, min_score: float = 0.5) -> list[dict[str, Any]]:
     """Ищет наиболее релевантные статьи базы знаний к запросу.
 
