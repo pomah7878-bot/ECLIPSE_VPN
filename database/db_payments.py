@@ -772,6 +772,32 @@ def cancel_stale_cards_orders(*, max_age_seconds: int = 14 * 24 * 3600) -> int:
         return 0
 
 
+def cancel_stale_pending_orders(*, max_age_seconds: int = 7 * 24 * 3600) -> int:
+    """Отменяет давние pending-заказы (кроме cards — у них своя сверка 14 дней).
+
+    Брошенные заказы старше 7 дней засоряют отчёты и админку. Если оплата по
+    такому заказу всё же придёт позже, обработка позднего платежа
+    (_handle_late_payment) всё равно зачислит её. Заказы без created_at
+    (до миграции 183) не трогаем.
+    """
+    try:
+        with get_db() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE payments SET status = 'canceled'
+                WHERE status = 'pending'
+                  AND COALESCE(payment_type, '') != 'cards'
+                  AND created_at IS NOT NULL
+                  AND created_at < datetime('now', ?)
+                """,
+                (f"-{int(max_age_seconds)} seconds",),
+            )
+            return int(cursor.rowcount or 0)
+    except Exception as e:
+        logger.error(f"Ошибка отмены давних pending-заказов: {e}")
+        return 0
+
+
 def mark_app_client(user_id: int, order_id: Optional[str] = None) -> None:
     """Запоминает, что клиент (и этот платёж) пришёл из приложения."""
     with get_db() as conn:
