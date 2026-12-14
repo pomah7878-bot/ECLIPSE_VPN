@@ -154,6 +154,16 @@ check(
     and "key_routing_set:{key_id}:ideal" in text("bot/handlers/user/key_routing.py"),
 )
 
+# ── Сверка потерянных Telegram-платежей (cards) ───────────────────────────
+check(
+    "сверка потерянных Telegram-платежей (cards) подключена",
+    os.path.exists("bot/services/cards_reconcile.py")
+    and "run_cards_reconcile_scheduler" in text("main.py")
+    and '"cards-reconcile"' in text("main.py")
+    and "get_pending_cards_orders_for_reconcile" in text("database/db_payments.py")
+    and "LATEST_VERSION = 183" in text("database/migrations.py"),
+)
+
 check(
     "иконки применяются без лицензии",
     "button_icons.style_markup" in brand_mw and "not icons_applied" in brand_mw,

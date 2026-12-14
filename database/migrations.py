@@ -34,7 +34,7 @@ def _add_column(conn: sqlite3.Connection, table: str, column_def: str) -> None:
 INITIAL_VERSION = 73
 
 # Current version of the database schema (incremented when new migrations are added)
-LATEST_VERSION = 182
+LATEST_VERSION = 183
 
 DEFAULT_BROADCAST_STYLE_PROFILE = {
     "schema_version": 1,
@@ -4431,6 +4431,18 @@ def migration_182(conn: sqlite3.Connection) -> None:
     logger.info("Migration v182 applied: индексы site_accounts готовы")
 
 
+def migration_183(conn: sqlite3.Connection) -> None:
+    """Время создания заказа: нужно фоновой сверке Telegram-платежей (cards),
+    когда Telegram не прислал боту successful_payment, а деньги в ЮKassa уже
+    списаны. Без отметки времени нельзя понять, к какому заказу относится платёж."""
+    _add_column(conn, "payments", "created_at TEXT")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_payments_cards_pending "
+        "ON payments(payment_type, status, created_at)"
+    )
+    logger.info("Migration v183 applied: payments.created_at готова")
+
+
 MIGRATIONS = {
     74: migration_74,
     75: migration_75,
@@ -4540,6 +4552,7 @@ MIGRATIONS = {
     180: migration_180,
     181: migration_181,
     182: migration_182,
+    183: migration_183,
 }
 
 

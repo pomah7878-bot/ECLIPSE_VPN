@@ -260,6 +260,18 @@ async def successful_payment_handler(message: Message, state: FSMContext):
         except Exception as _charge_err:
             logger.error(f'Ошибка учёта платежа Stars {order_id}: {_charge_err}')
 
+    if currency == 'RUB' and payment.provider_payment_charge_id:
+        # provider_payment_charge_id у Telegram Payments — это id платежа в ЮKassa.
+        # Сохраняем его, чтобы фоновая сверка (cards_reconcile) не зачислила тот же
+        # платёж повторно, если событие successful_payment всё-таки дошло позже.
+        try:
+            from database.db_payments import find_order_by_yookassa_id, save_yookassa_payment_id
+            _existing = find_order_by_yookassa_id(payment.provider_payment_charge_id)
+            if not _existing or str(_existing.get('order_id')) == str(order_id):
+                save_yookassa_payment_id(order_id, payment.provider_payment_charge_id)
+        except Exception as _charge_err:
+            logger.error(f'Ошибка учёта платежа cards {order_id}: {_charge_err}')
+
     await complete_payment_flow(
         order_id=order_id,
         message=message,
