@@ -1655,26 +1655,28 @@ async def _check_cards_payments_for_ai(telegram_id: int) -> str:
                 f"У клиента есть незавершённый заказ(ы) {orders_text}, и ЮKassa уже видит успешный платёж: {yk_text}. "
                 "Бот сам сверяет такие заказы с ЮKassa каждые ~3 минуты и зачислит оплату автоматически "
                 "(обычно в течение 5 минут). Попроси клиента подождать 2–3 минуты и НЕ оплачивать повторно. "
-                "Если ничего не изменится — в поддержку (/support)."
+                "Если ничего не изменится — эскалируй живому администратору."
             )
         else:
             parts.append(
                 f"У клиента есть незавершённый заказ(ы) {orders_text}, но ЮKassa пока не подтверждает оплату. "
                 "Для оплаты картой подтверждение иногда приходит с задержкой до ~5 минут. "
                 "Попроси клиента подождать и НЕ оплачивать повторно. "
-                "Если прошло больше 10–15 минут или есть чек — в поддержку (/support)."
+                "Если прошло больше 10–15 минут или есть чек — эскалируй живому администратору."
             )
     elif yk:
         parts.append(
-            f"Незавершённых заказов уже нет, но ЮKassa видит успешный платёж по карте: {yk_text}. "
-            "Вероятно, заказ уже завершён или зачислен вручную. НЕ говори, что платежа не было: "
-            "скажи клиенту, что оплата найдена, и передай в живую поддержку (/support) для сверки."
+            f"ЮKassa видит успешный платёж по карте: {yk_text}. Незавершённых заказов уже нет — "
+            "вероятно, он уже зачислен или закрыт вручную. НЕ говори, что платежа не было: подтверди, "
+            "что оплата найдена, и сверься с профилем: если ключ/подписка активны (срок в будущем) — "
+            "скажи клиенту, что всё в порядке; если подписка не активна или клиент настаивает — "
+            "эскалируй живому администратору с деталями (сумма, дата/время, способ оплаты)."
         )
     else:
         parts.append(
             "Незавершённых платежей нет, и успешных Telegram-платежей (оплата картой) за последние 7 дней "
             "в ЮKassa не найдено. Если клиент показывает чек/скриншот — попроси указать дату, время и сумму "
-            "и направь в поддержку (/support); не утверждай категорично, что платежа не было."
+            "и эскалируй живому администратору; не утверждай категорично, что платежа не было."
         )
     if error:
         parts.append(
@@ -1926,7 +1928,7 @@ SYSTEM_PROMPT = """Ты AI-ассистент поддержки %BRAND_NAME% VP
 - КРИТИЧЕСКИ ВАЖНО про «оплатил, а ключ/подписка не пришли» (деньги списались):
   • НИКОГДА не отвечай «платежа нет» только по истории платежей: при оплате/чеке/скриншоте бот уже запускает проверку (блок «АВТОМАТИЧЕСКАЯ ПРОВЕРКА ПЛАТЕЖЕЙ» в конце промпта) — используй его как факт. Если блока нет и сомневаешься — вызови check_payment_now.
   • Оплата картой («Оплатить картой», Telegram Payments) иногда зачисляется с задержкой до 5 минут (автосверка с ЮKassa каждые ~3 минуты). Попроси подождать и НЕ оплачивать повторно.
-  • Если ЮKassa видит успешный платёж — скажи об этом (сумма, время). Заказ уже завершён/зачислен вручную — подтверди, что оплата найдена; если подписка всё ещё не активна или клиент настаивает — эскалируй администратору с деталями (сумма, дата/время, способ оплаты).
+  • Если ЮKassa видит успешный платёж — скажи об этом (сумма, время) и сверься с профилем: если ключ/подписка активны (срок в будущем) — подтверди, что всё в порядке, и НЕ говори «подписка не продлена»; если подписка не активна или клиент настаивает — эскалируй администратору с деталями (сумма, дата/время, способ оплаты).
   • Если оплата не подтверждена и прошло >10–15 минут или есть чек — попроси дату, время, сумму и способ оплаты и эскалируй администратору; не проси оплачивать заново, пока платёж не проверен.
   • Если клиент только собирается платить картой — предупреди: обычно зачисление мгновенное, но иногда до 5 минут; если деньги списались, а ключ не пришёл — напиши в поддержку, не оплачивай повторно.
   • Не раскрывай технические детали (id платежей, платёжные шлюзы, внутренние заказы) — говори по-человечески: сумма, дата/время, способ оплаты.
@@ -2337,15 +2339,25 @@ def _format_customer_profile(profile: dict, bot_username: str = "") -> str:
         _kind = {"cards": "карта", "yookassa_qr": "СБП/QR", "stars": "Stars",
                  "balance": "баланс", "trial": "пробный", "crypto": "крипто"}
         _status = {"paid": "оплачен", "pending": "ожидает подтверждения", "canceled": "отменён"}
+        from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+        _cutoff = (_dt.now(_tz.utc) - _td(hours=72)).strftime("%Y-%m-%d %H:%M:%S")
+        _recent_pending = []
         for p in payments[:3]:
             when = p.get("paid_at") or p.get("created_at") or "—"
+            st = _status.get(p.get("status"), p.get("status"))
+            if p.get("status") == "pending":
+                created = str(p.get("created_at") or "")
+                if created and created >= _cutoff:
+                    _recent_pending.append(p)
+                else:
+                    st = "ожидает подтверждения (давний заказ)"
             parts.append(
                 f"  • {p.get('order_id') or '—'}: {(p.get('amount_cents') or 0) / 100:.2f} ₽, "
-                f"{_kind.get(p.get('payment_type'), p.get('payment_type') or '—')}, "
-                f"{_status.get(p.get('status'), p.get('status'))}, {when}"
+                f"{_kind.get(p.get('payment_type'), p.get('payment_type') or '—')}, {st}, {when}"
             )
-        if any(p.get("status") == "pending" for p in payments):
-            parts.append("⚠️ Есть незавершённый заказ — при вопросе об оплате обязательно проверь платёж (check_payment_now).")
+        if _recent_pending:
+            _ids = ", ".join(str(p.get("order_id") or "—") for p in _recent_pending)
+            parts.append(f"⚠️ Есть незавершённый заказ ({_ids}) — при вопросе об оплате обязательно проверь платёж (check_payment_now).")
 
     ref_stats = profile.get("referral_stats", [])
     if ref_stats:
@@ -2633,6 +2645,9 @@ async def consult(req: ConsultRequest, request: Request, token: str = Depends(ve
     from database.requests import get_effective_brand_name
     brand_name = get_effective_brand_name()
     app_client = req.client in ("app", "app_play")
+    payment_precheck_needed = bool(
+        not app_client and (req.image_base64 or _looks_like_payment_issue(req.message or ""))
+    )
 
     if app_client:
         # Отдельный компактный промпт: полный промпт бота + RAG не влезают в лимит токенов Groq,
@@ -2650,20 +2665,26 @@ async def consult(req: ConsultRequest, request: Request, token: str = Depends(ve
         # Автоматический RAG-поиск по базе знаний ДО обращения к модели — надёжнее,
         # чем полагаться на то, что модель сама решит вызвать search_knowledge_base
         # как инструмент (на практике вызывает не всегда, даже когда это уместно).
-        try:
-            loop = asyncio.get_event_loop()
-            from database.knowledge_base import search_knowledge_base
-            # top_k=1 (не 3) и повышенный порог сходства — экономим токены,
-            # берём только САМУЮ релевантную статью, а не все более-менее похожие.
-            kb_results = await loop.run_in_executor(
-                None, lambda: search_knowledge_base(req.message, top_k=1, min_score=0.6)
-            )
-            if kb_results:
-                kb_block = "\n\n".join(f"### {r['title']}\n{r['content']}" for r in kb_results)
-                full_system += "\n\nКРИТИЧЕСКИ ВАЖНО: ниже — статья базы знаний поддержки, специально найденная как наиболее релевантная ИМЕННО этому вопросу клиента. Она приоритетнее твоих общих знаний по теме — основывай ответ на ней, а не на догадках или общей теории, даже если у тебя есть другое правдоподобное объяснение. Перескажи её суть своими словами, не копируй дословно:\n" + kb_block
-                logger.info(f"📚 Автопоиск в базе знаний нашёл {len(kb_results)} статей (user {req.user_id})")
-        except Exception as e:
-            logger.warning(f"Ошибка автопоиска в базе знаний: {e}")
+        # Для платёжных вопросов пропускаем: там уже есть блок автопроверки
+        # платежей и правила в промпте — статья БЗ лишь раздувает запрос.
+        if not payment_precheck_needed:
+            # Автоматический RAG-поиск по базе знаний ДО обращения к модели — надёжнее,
+            # чем полагаться на то, что модель сама решит вызвать search_knowledge_base
+            # как инструмент (на практике вызывает не всегда, даже когда это уместно).
+            try:
+                loop = asyncio.get_event_loop()
+                from database.knowledge_base import search_knowledge_base
+                # top_k=1 (не 3) и повышенный порог сходства — экономим токены,
+                # берём только САМУЮ релевантную статью, а не все более-менее похожие.
+                kb_results = await loop.run_in_executor(
+                    None, lambda: search_knowledge_base(req.message, top_k=1, min_score=0.6)
+                )
+                if kb_results:
+                    kb_block = "\n\n".join(f"### {r['title']}\n{r['content']}" for r in kb_results)
+                    full_system += "\n\nКРИТИЧЕСКИ ВАЖНО: ниже — статья базы знаний поддержки, специально найденная как наиболее релевантная ИМЕННО этому вопросу клиента. Она приоритетнее твоих общих знаний по теме — основывай ответ на ней, а не на догадках или общей теории, даже если у тебя есть другое правдоподобное объяснение. Перескажи её суть своими словами, не копируй дословно:\n" + kb_block
+                    logger.info(f"📚 Автопоиск в базе знаний нашёл {len(kb_results)} статей (user {req.user_id})")
+            except Exception as e:
+                logger.warning(f"Ошибка автопоиска в базе знаний: {e}")
 
         # последним: статьи базы знаний написаны для бота и иначе перекрывают это правило
         full_system += _app_prompt(req.client)
@@ -2672,7 +2693,8 @@ async def consult(req: ConsultRequest, request: Request, token: str = Depends(ve
     # вызваться (скриншоты обрабатываются без инструментов, а при TPM-лимите
     # Groq запрос уходит в режим «без инструментов»). При вопросе об оплате
     # или присланном чеке проверяем ЮKassa заранее и отдаём результат как факт.
-    if not app_client and (req.image_base64 or _looks_like_payment_issue(req.message or "")):
+    precheck_block = ""
+    if payment_precheck_needed:
         try:
             precheck_block = await _automatic_payment_check_block(req.user_id)
         except Exception as precheck_err:  # noqa: BLE001
@@ -2705,6 +2727,11 @@ async def consult(req: ConsultRequest, request: Request, token: str = Depends(ve
     # профиль уже в промпте, а без схем инструментов ответы быстрее и не упираются в TPM-лимит.
     if app_client:
         tools_for_client = []
+    elif precheck_block:
+        # Платёжный вопрос: проверка уже выполнена заранее (блок в промпте),
+        # поэтому оставляем минимум инструментов — полный набор + проверка
+        # не влезают в TPM-лимит Groq (8000 токенов).
+        tools_for_client = [CHECK_PAYMENT_NOW_TOOL, SUGGEST_KEY_RENEWAL_TOOL]
     else:
         tools_for_client = [SEARCH_KNOWLEDGE_BASE_TOOL, WEB_SEARCH_TOOL, GITHUB_SEARCH_TOOL, GITHUB_LATEST_RELEASE_TOOL, CHECK_SERVER_STATUS_TOOL, CHECK_ACTIVE_DEVICES_TOOL, TOGGLE_AUTO_RENEWAL_TOOL, CLEAR_DEVICE_IPS_TOOL, LIST_DEVICES_TOOL, DISCONNECT_DEVICE_TOOL, SUGGEST_KEY_REPLACEMENT_TOOL, SUGGEST_KEY_RENEWAL_TOOL, CHECK_PAYMENT_NOW_TOOL]
     tool_kwargs = {"tools": tools_for_client, "tool_choice": "auto"} if tools_for_client else {}
