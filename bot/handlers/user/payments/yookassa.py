@@ -28,6 +28,14 @@ _YK_CHECK_PREFIX = 'check_yookassa_qr'
 _YK_RESULT_KEY = 'yookassa_payment_id'
 _YK_LOADING = '⏳ Создаём оплату через ЮКассу...'
 
+# Предупреждение для оплаты картой (Telegram Payments): подтверждение от Telegram
+# иногда задерживается, и заказ зачисляется фоновой сверкой с ЮKassa (до ~5 минут).
+_CARDS_PAYMENT_NOTE = (
+    'ℹ️ <b>Оплата картой</b> проходит через Telegram Payments. Обычно подписка '
+    'активируется сразу, иногда — до 5 минут. Если деньги списались, а ключ не пришёл, '
+    'напишите в поддержку (/support) и не оплачивайте повторно.'
+)
+
 
 # ============================================================================
 # TG PAYMENTS (historical internal name cards)
@@ -60,6 +68,7 @@ async def pay_cards_select_tariff(callback: CallbackQuery):
         callback,
         context=build_payment_tariff_select_page_context(
             provider_title_html='💳 <b>Оплатить картой</b>',
+            instruction_html='Выберите тариф:\n\n' + _CARDS_PAYMENT_NOTE,
         ),
         runtime_markup=tariff_select_kb(tariffs, order_id=order_id, is_cards=True),
     )
@@ -213,7 +222,7 @@ async def renew_cards_select_tariff(callback: CallbackQuery):
         callback,
         context=build_payment_tariff_select_page_context(
             provider_title_html='💳 <b>Оплатить картой</b>',
-            instruction_html='Выберите тариф для продления:',
+            instruction_html='Выберите тариф для продления:\n\n' + _CARDS_PAYMENT_NOTE,
             key_name=key['display_name'],
         ),
         runtime_markup=renew_tariff_select_kb(tariffs, key_id, order_id=order_id, is_cards=True),

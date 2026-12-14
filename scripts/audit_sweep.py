@@ -163,6 +163,15 @@ check(
     and "get_pending_cards_orders_for_reconcile" in text("database/db_payments.py")
     and "LATEST_VERSION = 183" in text("database/migrations.py"),
 )
+check(
+    "AI-помощник знает про оплату картой и проверку платежей",
+    "_check_cards_payments_for_ai" in text("ai_support_main.py")
+    and "cards_reconcile" in text("ai_support_main.py")
+    and "Оплата картой" in text("ai_support_main.py")
+    and "check_payment_now" in text("ai_support_main.py")
+    and "PAYMENT_CARD_KB_TITLE" in text("ai_support_main.py")
+    and "_CARDS_PAYMENT_NOTE" in text("bot/handlers/user/payments/yookassa.py"),
+)
 
 check(
     "иконки применяются без лицензии",

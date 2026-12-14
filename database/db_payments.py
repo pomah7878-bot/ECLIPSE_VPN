@@ -710,6 +710,42 @@ def get_pending_cards_orders_for_reconcile(
         return []
 
 
+def get_pending_cards_orders_for_user(
+    telegram_id: int,
+    *,
+    max_age_seconds: int = 72 * 3600,
+    limit: int = 10,
+) -> List[Dict[str, Any]]:
+    """Pending-заказы Telegram Payments («cards») конкретного клиента.
+
+    Используется AI-помощником при проверке «оплатил, а ключ не пришёл».
+    В отличие от общей сверки, свежие заказы тоже берутся — помощник
+    проверяет по просьбе клиента сразу, не дожидаясь 2 минут.
+    """
+    try:
+        with get_db() as conn:
+            rows = conn.execute(
+                """
+                SELECT p.*, u.telegram_id AS user_telegram_id
+                FROM payments p
+                JOIN users u ON u.id = p.user_id
+                WHERE u.telegram_id = ?
+                  AND p.payment_type = 'cards'
+                  AND p.status = 'pending'
+                  AND COALESCE(p.amount_cents, 0) > 0
+                  AND p.created_at IS NOT NULL
+                  AND p.created_at >= datetime('now', ?)
+                ORDER BY p.created_at DESC, p.id DESC
+                LIMIT ?
+                """,
+                (int(telegram_id), f"-{int(max_age_seconds)} seconds", int(limit)),
+            ).fetchall()
+            return [dict(r) for r in rows]
+    except Exception as e:
+        logger.error(f"Ошибка выборки pending cards-заказов пользователя: {e}")
+        return []
+
+
 def mark_app_client(user_id: int, order_id: Optional[str] = None) -> None:
     """Запоминает, что клиент (и этот платёж) пришёл из приложения."""
     with get_db() as conn:
