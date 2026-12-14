@@ -153,5 +153,75 @@ class CardsReconcileDbTest(unittest.TestCase):
         self.assertIsNotNone(row.get("created_at"))
 
 
+class CardsAiCheckTest(unittest.TestCase):
+    """Проверка Telegram-платежей для AI-помощника (check_user_telegram_payments)."""
+
+    def _run(self, pending_seq, payments, *, complete=None, existing=None, fetch_error=None):
+        complete = complete or AsyncMock(return_value={"ok": True, "processed_now": True})
+        fetch = AsyncMock(side_effect=fetch_error) if fetch_error else AsyncMock(return_value=payments)
+        queue = list(pending_seq)
+
+        def get_user_orders(*_args, **_kwargs):
+            return queue.pop(0) if queue else []
+
+        with patch.object(cr, "_get_pending_orders_for_user", Mock(side_effect=get_user_orders)), \
+             patch.object(cr, "_fetch_succeeded_payments", fetch), \
+             patch.object(cr, "_find_order_by_yookassa_id", Mock(return_value=existing)), \
+             patch.object(cr, "_save_yookassa_payment_id", Mock(return_value=True)), \
+             patch.object(cr, "_complete_order", complete), \
+             patch.object(cr, "_notify_admins", AsyncMock()) as notify:
+            result = asyncio.run(cr.check_user_telegram_payments(157197930, object(), now=NOW))
+        return result, complete, notify
+
+    def test_completed_order_reported(self):
+        result, complete, _ = self._run([[_order()], []], [_payment()])
+        self.assertEqual(result["completed_orders"], ["009t"])
+        self.assertEqual(result["pending_after"], 0)
+        self.assertEqual(result["completed"], 1)
+        self.assertEqual(len(result["yookassa_payments"]), 1)
+        complete.assert_awaited_once()
+
+    def test_pending_order_with_yookassa_success_reported(self):
+        result, _, _ = self._run(
+            [[_order()], [_order()]],
+            [_payment()],
+            complete=AsyncMock(return_value={"ok": False, "text": "не завершён"}),
+        )
+        self.assertEqual(result["pending_after"], 1)
+        self.assertEqual(result["completed"], 0)
+        self.assertEqual(result["pending_orders"], ["009t"])
+        self.assertEqual(len(result["yookassa_payments"]), 1)
+        self.assertEqual(result["errors"], 1)
+
+    def test_no_pending_no_payments(self):
+        result, complete, _ = self._run([[]], [])
+        self.assertEqual(result["pending_after"], 0)
+        self.assertEqual(result["yookassa_payments"], [])
+        complete.assert_not_awaited()
+
+    def test_success_payment_without_pending_order_reported(self):
+        result, complete, _ = self._run([[]], [_payment()])
+        self.assertEqual(result["pending_after"], 0)
+        self.assertEqual(result["completed"], 0)
+        self.assertEqual(len(result["yookassa_payments"]), 1)
+        complete.assert_not_awaited()
+
+    def test_yookassa_error_reported(self):
+        result, _, _ = self._run([[]], [], fetch_error=RuntimeError("ЮKassa недоступна"))
+        self.assertEqual(result["yookassa_payments"], [])
+        self.assertIsNotNone(result["error"])
+
+    def test_find_telegram_payments_filters_by_user(self):
+        payments = [
+            _payment(pid="pay-1", desc="157197930"),
+            _payment(pid="pay-2", desc="999999999", created="2026-12-14T17:52:00.000Z"),
+            _payment(pid="pay-3", cms="yookassa", desc="157197930"),
+        ]
+        with patch.object(cr, "_fetch_succeeded_payments", AsyncMock(return_value=payments)):
+            found = asyncio.run(cr.find_telegram_payments(157197930, now=NOW))
+        self.assertEqual([p["id"] for p in found], ["pay-1"])
+        self.assertEqual(found[0]["amount_cents"], 35900)
+
+
 if __name__ == "__main__":
     unittest.main()
