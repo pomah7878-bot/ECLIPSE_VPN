@@ -142,6 +142,30 @@ class CardsReconcileDbTest(unittest.TestCase):
         self.assertNotIn("00ZZ2", ids)  # слишком свежий
         self.assertNotIn("00ZZ3", ids)  # слишком старый
 
+    def test_stale_pending_cards_canceled(self):
+        from database.connection import get_db
+        from database.db_payments import cancel_stale_cards_orders
+        with get_db() as conn:
+            conn.execute("INSERT OR IGNORE INTO users (telegram_id, username) VALUES (999000333, 'stale_test')")
+            uid = conn.execute("SELECT id FROM users WHERE telegram_id=999000333").fetchone()["id"]
+            conn.execute(
+                "INSERT INTO payments (user_id, order_id, payment_type, amount_cents, status, created_at) "
+                "VALUES (?, '00STALE1', 'cards', 35900, 'pending', datetime('now', '-20 days'))",
+                (uid,),
+            )
+            conn.execute(
+                "INSERT INTO payments (user_id, order_id, payment_type, amount_cents, status, created_at) "
+                "VALUES (?, '00FRESH1', 'cards', 35900, 'pending', datetime('now', '-1 hour'))",
+                (uid,),
+            )
+        canceled = cancel_stale_cards_orders()
+        self.assertGreaterEqual(canceled, 1)
+        with get_db() as conn:
+            stale = conn.execute("SELECT status FROM payments WHERE order_id='00STALE1'").fetchone()["status"]
+            fresh = conn.execute("SELECT status FROM payments WHERE order_id='00FRESH1'").fetchone()["status"]
+        self.assertEqual(stale, "canceled")
+        self.assertEqual(fresh, "pending")
+
     def test_create_pending_order_sets_created_at(self):
         from database.connection import get_db
         with get_db() as conn:

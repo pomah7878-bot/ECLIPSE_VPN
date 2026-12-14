@@ -161,6 +161,7 @@ check(
     and "run_cards_reconcile_scheduler" in text("main.py")
     and '"cards-reconcile"' in text("main.py")
     and "get_pending_cards_orders_for_reconcile" in text("database/db_payments.py")
+    and "cancel_expired_cards_orders" in text("bot/services/cards_reconcile.py")
     and "LATEST_VERSION = 183" in text("database/migrations.py"),
 )
 check(
