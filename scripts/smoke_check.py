@@ -195,21 +195,39 @@ async def check_probe() -> Tuple[str, bool, str]:
     try:
         if cp.get_key_id() is None:
             return "Подключения", True, "ключ для проверки не выбран — пропущено"
+    except Exception as error:  # noqa: BLE001
+        return "Подключения", False, f"ошибка проверки: {type(error).__name__}: {str(error)[:120]}"
+
+    def _evaluate(report: Dict[str, Any] | None) -> Tuple[bool, str]:
+        if not report:
+            return True, "нет данных проверки — пропущено"
+        results = report.get("results") or []
+        bad = [r for r in results if r.get("status") == "bad"]
+        ok = sum(1 for r in results if r.get("status") == "ok")
+        skip = sum(1 for r in results if r.get("status") == "skip")
+        if report.get("error"):
+            return False, f"ошибка: {str(report.get('error'))[:150]}"
+        if bad:
+            names = "; ".join(str(r.get("title") or "?") for r in bad[:4])
+            return False, f"не работают {len(bad)}: {names}"
+        return True, f"работают {ok}, не проверяются {skip}"
+
+    try:
         report = await cp.probe_configured()
     except Exception as error:  # noqa: BLE001
         return "Подключения", False, f"ошибка проверки: {type(error).__name__}: {str(error)[:120]}"
-    if not report:
-        return "Подключения", True, "нет данных проверки — пропущено"
-    results = report.get("results") or []
-    bad = [r for r in results if r.get("status") == "bad"]
-    ok = sum(1 for r in results if r.get("status") == "ok")
-    skip = sum(1 for r in results if r.get("status") == "skip")
-    if report.get("error"):
-        return "Подключения", False, f"ошибка: {str(report.get('error'))[:150]}"
-    if bad:
-        names = "; ".join(str(r.get("title") or "?") for r in bad[:4])
-        return "Подключения", False, f"не работают {len(bad)}: {names}"
-    return "Подключения", True, f"работают {ok}, не проверяются {skip}"
+    ok, detail = _evaluate(report)
+    if not ok:
+        # Один повтор: единичный таймаут Xray бывает при нагрузке/сразу после
+        # старта (например, медленное подключение ноды), это ещё не поломка.
+        await asyncio.sleep(2.0)
+        try:
+            retry = await cp.probe_configured()
+        except Exception:  # noqa: BLE001
+            retry = None
+        if retry:
+            ok, detail = _evaluate(retry)
+    return "Подключения", ok, detail
 
 
 def evaluate_smoke(checks: List[Tuple[str, bool, str]]) -> Tuple[bool, List[Tuple[str, str]]]:

@@ -484,6 +484,15 @@ async def _call_model(spec, messages, **kwargs):
         extra_body.setdefault("reasoning_effort", "none")
     if extra_body:
         kwargs["extra_body"] = extra_body
+    # Резервные провайдеры (Gemini/NVIDIA) на длинном русском промпте отвечают
+    # медленнее Groq: 15 секунд иногда не хватает, и запрос зря падает в
+    # «Ошибка API». Даём резервным лейнам больше времени (основной Groq-лимит
+    # остаётся прежним).
+    if spec.provider in ("gemini", "nvidia") and "timeout" in kwargs:
+        try:
+            kwargs["timeout"] = max(float(kwargs["timeout"]), 25.0)
+        except (TypeError, ValueError):
+            pass
     try:
         response = await active_client.chat.completions.create(model=model, messages=messages, **kwargs)
         _model_cooldowns.pop(spec.cooldown_key, None)

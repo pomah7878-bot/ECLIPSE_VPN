@@ -32,11 +32,20 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 DEFAULT_URL = "http://127.0.0.1:8086"
 DEFAULT_REPORT = "tmp/ai_eval_report.json"
-DEFAULT_DELAY_SECONDS = 8.0
+DEFAULT_DELAY_SECONDS = 20.0
 # Лимит /consult — 10 запросов/мин с IP плюс TPM Groq, поэтому не чаще раза в 7 с.
 MIN_DELAY_SECONDS = 7.0
 REQUEST_TIMEOUT_SECONDS = 120.0
 MAX_429_RETRIES = 2
+# Инфраструктурные сбои AI-сервиса (все модели/провайдеры недоступны) — не
+# вина сценария: делаем пару повторов с паузой и только потом засчитываем провал.
+MAX_INFRA_RETRIES = 2
+INFRA_BACKOFF_SECONDS = (25.0, 40.0)
+INFRA_REPLY_MARKERS = (
+    "Ошибка API, передаю оператору",
+    "Высокая нагрузка, попробуйте позже",
+    "Не удалось получить ответ вовремя",
+)
 
 REQUIRED_FIELDS = (
     "id",
@@ -305,6 +314,20 @@ def _visible_text(text) -> str:
 
 def _preview(text, limit: int = 160) -> str:
     return _visible_text(text)[:limit]
+
+
+def is_infra_failure(reply) -> bool:
+    """Похож ли ответ на инфраструктурный сбой AI-сервиса (а не на ответ модели).
+
+    При исчерпании всех провайдеров /consult отдаёт короткие служебные
+    сообщения вроде «Ошибка API, передаю оператору». Их нельзя засчитывать
+    как успешный ответ сценария (даже если сценарий ждёт эскалацию) — делаем
+    повторы, а потом фиксируем провал.
+    """
+    visible = _visible_text(reply)
+    if not visible:
+        return False
+    return any(visible.startswith(marker) for marker in INFRA_REPLY_MARKERS)
 
 
 def evaluate_reply(reply, escalate, scenario) -> tuple[bool, list[str]]:
@@ -597,22 +620,41 @@ def run_eval(
         if index > 0:
             time.sleep(delay_seconds)
         print(f"[{index + 1}/{total}] {scenario['id']} ...", flush=True)
-        data, error = _call_consult(endpoint, token, scenario, delay_seconds, timeout=timeout)
+        infra_retries = 0
         escalate = None
         reply = ""
-        if error is not None:
-            ok, reasons = False, [error]
-        else:
+        while True:
+            data, error = _call_consult(endpoint, token, scenario, delay_seconds, timeout=timeout)
+            if error is not None:
+                ok, reasons = False, [error]
+                break
             reply = data.get("reply") if isinstance(data, dict) else ""
             if reply is None:
                 reply = ""
             elif not isinstance(reply, str):
                 reply = str(reply)
             if not isinstance(data, dict) or "reply" not in data:
+                escalate = None
                 ok, reasons = False, ["в ответе сервиса нет поля reply"]
+                break
+            escalate = data.get("escalate")
+            if is_infra_failure(reply) and infra_retries < MAX_INFRA_RETRIES:
+                infra_retries += 1
+                backoff = INFRA_BACKOFF_SECONDS[min(infra_retries - 1, len(INFRA_BACKOFF_SECONDS) - 1)]
+                print(
+                    f"  ⟳ инфраструктурный сбой AI ({_preview(reply, 80)}), "
+                    f"повтор {infra_retries}/{MAX_INFRA_RETRIES} через {backoff:g} с",
+                    flush=True,
+                )
+                time.sleep(backoff)
+                continue
+            if is_infra_failure(reply):
+                ok, reasons = False, [
+                    f"инфраструктурный сбой AI после {infra_retries} повторов: {_preview(reply, 120)}"
+                ]
             else:
-                escalate = data.get("escalate")
                 ok, reasons = evaluate_reply(reply, escalate, scenario)
+            break
 
         preview = _preview(reply)
         if ok:
@@ -631,6 +673,7 @@ def run_eval(
             "expected_escalate": scenario.get("expect_escalate"),
             "reply_preview": preview,
             "reply": reply,
+            "infra_retries": infra_retries,
         })
 
     passed = sum(1 for result in results if result["ok"])
@@ -642,6 +685,7 @@ def run_eval(
         "total": total,
         "passed": passed,
         "failed": failed,
+        "infra_retries": sum(int(result.get("infra_retries") or 0) for result in results),
         "results": results,
     }
     saved = _write_report(report, report_path)
