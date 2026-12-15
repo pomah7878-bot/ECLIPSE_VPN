@@ -315,6 +315,14 @@ async def collect(bot=None) -> List[Check]:
     panels, telegram = await asyncio.gather(check_panels(), check_telegram(bot), return_exceptions=True)
     results = list(await sync_task)
     results += panels if isinstance(panels, list) else [("🔴", "Панели", _short_error(panels))]
+    # Каскады читают те же панели, поэтому запускаем их после check_panels: так две
+    # проверки не дёргают один и тот же XUIClient одновременно (вход в панель без блокировки).
+    try:
+        from bot.services.cascade_check import check_cascades
+        cascades = await check_cascades()
+    except Exception as e:  # noqa: BLE001
+        cascades = ("🔴", "Каскады", _short_error(e))
+    results.append(cascades if isinstance(cascades, tuple) else ("🔴", "Каскады", _short_error(cascades)))
     results.append(telegram if isinstance(telegram, tuple) else ("🔴", "Telegram API", _short_error(telegram)))
     return results
 

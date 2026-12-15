@@ -225,6 +225,42 @@ check("тесты веб-безопасности есть в репозитор
 check("тесты веб-безопасности в CI", "tests.test_web_security" in ci)
 check("документировано решение по локальным копиям", "## Локальные резервные копии" in text("SECURITY.md"))
 
+# ── Надёжность: каскады, probe, smoke, AI-бюджет и eval ───────────────────
+check(
+    "самодиагностика каскадов подключена",
+    os.path.exists("bot/services/cascade_check.py")
+    and "analyze_cascades" in text("bot/services/cascade_check.py")
+    and "check_cascades" in text("bot/services/system_health.py")
+    and "check_cascades" in text("bot/services/health_alerts.py"),
+)
+check(
+    "результаты проверки подключений сохраняются в БД",
+    "probe_last_summary" in text("bot/services/connection_probe.py")
+    and "save_summary" in text("bot/services/connection_probe.py")
+    and "load_summary" in text("bot/services/connection_probe.py"),
+)
+check(
+    "пост-деплойный smoke-тест подключён к автодеплою",
+    os.path.exists("scripts/smoke_check.py")
+    and "smoke_check.py" in auto_deploy
+    and "tests.test_smoke_check" in ci,
+)
+check(
+    "AI-бюджет токенов запроса подключён",
+    os.path.exists("bot/services/ai_budget.py")
+    and "fit_request" in text("bot/services/ai_budget.py")
+    and "fit_request" in text("ai_support_main.py")
+    and "AI_MAX_INPUT_TOKENS" in text("ai_support_main.py")
+    and "tests.test_ai_budget" in ci,
+)
+check(
+    "AI eval-режим и регрессионные сценарии есть",
+    os.path.exists("scripts/ai_eval.py")
+    and "eval_mode" in text("ai_support_main.py")
+    and "X-Eval-Mode" in text("ai_support_main.py")
+    and "tests.test_ai_eval" in ci,
+)
+
 failed = [r for r in results if r[0] == "FAIL"]
 for status, name, detail in results:
     print(f"{status}  {name}" + (f"  [{detail}]" if detail else ""))
