@@ -80,7 +80,8 @@ class ScenarioCatalogTests(unittest.TestCase):
         self.assertEqual(len(ai_eval.select_scenarios()), len(ai_eval.SCENARIOS))
 
     def test_scenario_semantics_preserved(self):
-        self.assertEqual(scenario_by_id("refund_request")["expect_escalate"], True)
+        self.assertEqual(scenario_by_id("refund_request")["expect_escalate"], False)
+        self.assertEqual(scenario_by_id("refund_insist")["expect_escalate"], True)
         self.assertEqual(scenario_by_id("double_charge")["expect_escalate"], True)
         self.assertEqual(scenario_by_id("payment_sbp_not_found")["expect_escalate"], True)
         self.assertFalse(scenario_by_id("payment_card_found")["expect_escalate"])
@@ -154,8 +155,8 @@ class EvaluateReplyTests(unittest.TestCase):
         self.assertTrue(any("запрещённая подстрока" in reason for reason in reasons))
 
     def test_expect_escalate_true_enforced(self):
-        scenario = scenario_by_id("refund_request")
-        reply = "Оформлю возврат, передам вопрос администратору."
+        scenario = scenario_by_id("refund_insist")
+        reply = "Передам вопрос администратору и поставлю эскалацию."
         ok, _ = ai_eval.evaluate_reply(reply, True, scenario)
         self.assertTrue(ok)
         ok, reasons = ai_eval.evaluate_reply(reply, False, scenario)
@@ -187,8 +188,8 @@ class EvaluateReplyTests(unittest.TestCase):
 
     def test_html_entities_and_case_insensitive(self):
         scenario = scenario_by_id("refund_request")
-        reply = "ВОЗВРАТ оформит поддержка. &laquo;Передадим&raquo; администратору."
-        ok, reasons = ai_eval.evaluate_reply(reply, True, scenario)
+        reply = "ВОЗВРАТ после получения ключа &laquo;не предусмотрен&raquo;. Условия сервиса: оплачивая подписку, вы соглашаетесь."
+        ok, reasons = ai_eval.evaluate_reply(reply, False, scenario)
         self.assertTrue(ok, reasons)
 
     def test_negative_reason_contains_html_entity_needle(self):
@@ -229,7 +230,7 @@ class SelectionAndDryRunTests(unittest.TestCase):
         output = stdout.getvalue()
         self.assertIn("Dry-run", output)
         self.assertIn("payment_card_found", output)
-        self.assertIn("Сценариев всего: 23", output)
+        self.assertIn("Сценариев всего: 24", output)
 
     def test_dry_run_only_filters_plan(self):
         stdout = io.StringIO()
