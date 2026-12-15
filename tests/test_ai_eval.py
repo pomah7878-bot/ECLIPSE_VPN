@@ -82,7 +82,7 @@ class ScenarioCatalogTests(unittest.TestCase):
     def test_scenario_semantics_preserved(self):
         self.assertEqual(scenario_by_id("refund_request")["expect_escalate"], True)
         self.assertEqual(scenario_by_id("double_charge")["expect_escalate"], True)
-        self.assertIsNone(scenario_by_id("payment_sbp_not_found")["expect_escalate"])
+        self.assertEqual(scenario_by_id("payment_sbp_not_found")["expect_escalate"], True)
         self.assertFalse(scenario_by_id("payment_card_found")["expect_escalate"])
         self.assertIn("359", scenario_by_id("payment_card_found")["message"])
         self.assertIn("СБП", scenario_by_id("payment_sbp_not_found")["message"])
@@ -163,8 +163,8 @@ class EvaluateReplyTests(unittest.TestCase):
         self.assertTrue(any("escalate" in reason for reason in reasons))
 
     def test_expect_escalate_none_ignores_flag(self):
-        scenario = scenario_by_id("payment_sbp_not_found")
-        reply = "Проверим платёж, подождите немного."
+        scenario = scenario_by_id("promo_issue")
+        reply = "Промокод можно проверить в разделе «Промокоды»."
         for escalate in (True, False):
             ok, reasons = ai_eval.evaluate_reply(reply, escalate, scenario)
             self.assertTrue(ok, reasons)
