@@ -174,3 +174,12 @@ fi
 rm -f "$BAD_FILE"
 log "Автообновление завершено."
 notify_admin "✅ Автообновление: бот обновлён до $(git rev-parse --short HEAD)"
+
+# Пост-деплойный smoke-тест: сервисы, сайт, AI, БД, каскады и проверка подключений.
+# Запускаем в фоне, чтобы не задерживать автодеплой; при провале скрипт сам
+# уведомит админов в Telegram (см. scripts/smoke_check.py).
+if [ -f "$REPO_DIR/scripts/smoke_check.py" ]; then
+    mkdir -p "$REPO_DIR/logs"
+    log "🧪 Запускаю пост-деплойный smoke-тест (в фоне)"
+    ( cd "$REPO_DIR" && nohup "$PY" scripts/smoke_check.py >> "$REPO_DIR/logs/smoke.log" 2>&1 & ) || true
+fi

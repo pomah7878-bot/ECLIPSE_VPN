@@ -1,7 +1,8 @@
 """
 Микросервис AI-консультанта для Telegram-бота VPN-сервиса.
 Запуск: uvicorn ai_support_main:app --host 127.0.0.1 --port 8086
-Переменные: GROQ_API_KEY, GEMINI_API_KEY, NVIDIA_API_KEY, SUPPORT_API_TOKEN, BOT_DB_PATH
+Переменные: GROQ_API_KEY, GEMINI_API_KEY, NVIDIA_API_KEY, SUPPORT_API_TOKEN, BOT_DB_PATH,
+AI_MAX_INPUT_TOKENS (бюджет токенов на вход модели, дефолт 7600)
 """
 
 import os
@@ -29,6 +30,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 import httpx
 from config import BOT_TOKEN, ADMIN_IDS
+from bot.services.ai_budget import fit_request, tool_name
 
 # Юзернейм бота НЕ хардкодится — у каждой инсталляции (включая
 # white-label клиентов, ставящих этот код себе) свой собственный бот с
@@ -99,6 +101,23 @@ _TELEGRAM_START_PARAM_RE = re.compile(r"^[A-Za-z0-9_-]{1,60}$")  # 60, не 64 �
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)  # httpx на INFO пишет URL запросов, в Telegram-запросах там токен бота
 logger = logging.getLogger("vpn-ai-support")
+
+
+def _env_int(name: str, default: int) -> int:
+    """Читает целое из окружения; при пустом/некорректном значении — дефолт."""
+    raw = os.environ.get(name, "")
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        logger.warning("Некорректное значение %s=%r — использую %s", name, raw, default)
+        return default
+
+
+# Оценка бюджета на вход модели. Лимит gpt-oss ~8000 TPM; 7600 оставляет
+# запас на системный оверхед и округление эвристики оценщика.
+AI_MAX_INPUT_TOKENS = _env_int("AI_MAX_INPUT_TOKENS", 7600)
 
 _FAKE_FUNCTION_CALL_RE = re.compile(r"<function=.*?</function>", re.DOTALL)
 _STRAY_FUNCTION_TAG_RE = re.compile(r"</?function[^>]*>", re.IGNORECASE)
@@ -521,7 +540,13 @@ async def transcribe_voice_groq(audio_bytes: bytes, filename: str = "voice.ogg")
     return (text or "").strip()
 
 
-async def _chat_completion_with_fallback(messages, **kwargs):
+async def _chat_completion_with_fallback(
+    messages,
+    *,
+    fallback_tools: list | None = None,
+    fallback_tool_choice: str | None = "auto",
+    **kwargs,
+):
     """Пробует по очереди топовую модель и резервную, пропуская те, что уже
     заведомо на паузе по лимиту (не тратя время на провальную попытку).
 
@@ -535,7 +560,14 @@ async def _chat_completion_with_fallback(messages, **kwargs):
 
     Разовые сбои не по лимиту (например, известный tool_use_failed у
     некоторых моделей) паузу не ставят — это не проблема с квотой, а
-    случайная неполадка конкретного запроса."""
+    случайная неполадка конкретного запроса.
+
+    При APIError (в частности, 413 из-за TPM-лимита) сначала пробуем ту же
+    модель с сокращённым набором инструментов ``fallback_tools`` — чтобы не
+    терять проверку платежей и базу знаний, — и только если это не помогло,
+    повторяем запрос без инструментов. ``fallback_tools``/``fallback_tool_choice``
+    необязательны: остальные вызовы ведут себя как раньше.
+    """
     candidates = [s for s in MODEL_CHAIN if not _is_on_cooldown(s)]
 
     if not candidates:
@@ -555,6 +587,29 @@ async def _chat_completion_with_fallback(messages, **kwargs):
             last_error = e
             continue  # пробуем следующую модель из оставшихся кандидатов, если есть
         except APIError as e:
+            # 1) Та же модель с минимальным набором инструментов (если задан
+            #    и основной запрос вообще содержал инструменты).
+            if fallback_tools and kwargs.get("tools"):
+                logger.warning(
+                    f"{type(e).__name__} на {spec.cooldown_key} ({e}), пробую эту же модель с сокращённым набором инструментов"
+                )
+                reduced_kwargs = {k: v for k, v in kwargs.items() if k not in ("tools", "tool_choice")}
+                reduced_kwargs["tools"] = list(fallback_tools)
+                if fallback_tool_choice is not None:
+                    reduced_kwargs["tool_choice"] = fallback_tool_choice
+                try:
+                    # ВАЖНО: вызываем через _call_model (а не client.chat.completions.create
+                    # напрямую), иначе теряется защита от утечки reasoning-токенов модели
+                    # в видимый ответ — она встроена именно в _call_model.
+                    return await _call_model(spec, messages, **reduced_kwargs)
+                except RateLimitError as reduced_rate_error:
+                    # Сокращённый запрос тоже упёрся в лимит — не тратим ещё
+                    # одну попытку на ту же модель, идём к следующей.
+                    last_error = reduced_rate_error
+                    continue
+                except APIError:
+                    pass  # переходим к попытке без инструментов
+
             logger.warning(f"{type(e).__name__} на {spec.cooldown_key} ({e}), пробую эту же модель без вызова инструментов")
             try:
                 # ВАЖНО: вызываем через _call_model (а не client.chat.completions.create
@@ -2603,6 +2658,80 @@ def _kb_tool_text(text: str, client) -> str:
     return text
 
 
+def _fit_ai_request(
+    *,
+    base_system: str,
+    optional_sections: list[tuple[str, str]],
+    history_messages: list[dict],
+    tools: list[dict],
+    user_id: int,
+) -> dict:
+    """Укладывает запрос в бюджет токенов и логирует урезание (без содержимого).
+
+    В лог попадают только оценка, лимит и имена секций/инструментов — ни
+    сообщения клиента, ни профиль, ни тексты промптов не пишем.
+    """
+    fit = fit_request(
+        base_system=base_system,
+        optional_sections=optional_sections,
+        history=history_messages,
+        tools=tools,
+        max_input_tokens=AI_MAX_INPUT_TOKENS,
+    )
+    history_was_trimmed = len(fit["history"]) < len(history_messages)
+    trimmed = bool(
+        history_was_trimmed or fit["dropped_sections"] or fit["truncated_sections"] or fit["dropped_tools"]
+    )
+    if fit["over_budget"]:
+        logger.warning(
+            "AI-бюджет: не удалось уложиться в %s токенов (оценка %s), user=%s; "
+            "урезано: секции=%s, удалены=%s, инструменты=%s, история %s→%s",
+            AI_MAX_INPUT_TOKENS,
+            fit["estimated_tokens"],
+            user_id,
+            fit["truncated_sections"],
+            fit["dropped_sections"],
+            fit["dropped_tools"],
+            len(history_messages),
+            len(fit["history"]),
+        )
+    elif trimmed:
+        logger.info(
+            "AI-бюджет: оценка %s/%s токенов, user=%s; урезано: секции=%s, удалены=%s, "
+            "инструменты=%s, история %s→%s",
+            fit["estimated_tokens"],
+            AI_MAX_INPUT_TOKENS,
+            user_id,
+            fit["truncated_sections"],
+            fit["dropped_sections"],
+            fit["dropped_tools"],
+            len(history_messages),
+            len(fit["history"]),
+        )
+    return fit
+
+
+def _log_ai_usage(response, estimated_tokens: int) -> None:
+    """Логирует фактический расход токенов из usage ответа (если он есть)."""
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return
+    if isinstance(usage, dict):
+        prompt_tokens = usage.get("prompt_tokens")
+        completion_tokens = usage.get("completion_tokens")
+    else:
+        prompt_tokens = getattr(usage, "prompt_tokens", None)
+        completion_tokens = getattr(usage, "completion_tokens", None)
+    if prompt_tokens is None and completion_tokens is None:
+        return
+    logger.info(
+        "AI: prompt_tokens=%s completion_tokens=%s (оценка=%s)",
+        prompt_tokens,
+        completion_tokens,
+        estimated_tokens,
+    )
+
+
 @app.post("/consult", response_model=ConsultResponse)
 @limiter.limit("10/minute")
 async def consult(req: ConsultRequest, request: Request, token: str = Depends(verify_token)):
@@ -2624,10 +2753,18 @@ async def consult(req: ConsultRequest, request: Request, token: str = Depends(ve
         logger.info(f"🎙️ AI распознал голосовое сообщение (user {req.user_id}): {transcribed}")
         req.message = transcribed
 
+    # Eval-режим (только для регрессионных прогонов scripts/ai_eval.py):
+    # заголовок имеет силу только потому, что /consult уже защищён verify_token.
+    # В нём диалог одноходовый и нет побочных эффектов — истории и уведомлений.
+    eval_mode = request.headers.get("X-Eval-Mode") == "1"
+
     async with _lock:
-        history_messages = _load_recent_history(req.user_id, MAX_HISTORY_MESSAGES) + [
-            {"role": "user", "content": req.message}
-        ]
+        if eval_mode:
+            history_messages = [{"role": "user", "content": req.message}]
+        else:
+            history_messages = _load_recent_history(req.user_id, MAX_HISTORY_MESSAGES) + [
+                {"role": "user", "content": req.message}
+            ]
 
     customer_profile = await query_full_customer_profile(req.user_id)
 
@@ -2653,15 +2790,23 @@ async def consult(req: ConsultRequest, request: Request, token: str = Depends(ve
     if app_client:
         # Отдельный компактный промпт: полный промпт бота + RAG не влезают в лимит токенов Groq,
         # а приложению не нужны инструкции про бота, Happ и сайт.
-        full_system = APP_SYSTEM_PROMPT.replace("%BRAND_NAME%", brand_name) \
+        base_system = APP_SYSTEM_PROMPT.replace("%BRAND_NAME%", brand_name) \
             .replace("%PUBLIC_SHOP_URL%", public_shop_url) \
             .replace("%BOT_USERNAME%", bot_username)
-        full_system += "\n\nПрофиль клиента (для персонального ответа, не показывай сырые данные):\n" + _format_app_profile(customer_profile)
-        full_system += _app_prompt(req.client)
+        base_system += "\n\nПрофиль клиента (для персонального ответа, не показывай сырые данные):\n" + _format_app_profile(customer_profile)
+        # Обязательные части (base) отдельно от секций, которые бюджет может урезать.
+        optional_sections: list[tuple[str, str]] = []
+        app_section = _app_prompt(req.client)
+        if app_section:
+            optional_sections.append(("app", app_section))
     else:
-        full_system = SYSTEM_PROMPT.replace("%PUBLIC_SHOP_URL%", public_shop_url).replace("%BOT_USERNAME%", bot_username).replace("%BRAND_NAME%", brand_name).replace("%APP_RECOMMENDATION%", _build_app_recommendation()) + "\n\nПолный профиль клиента (используй для персонального ответа, НЕ показывай пользователю сырые данные без необходимости):\n" + profile_block
+        base_system = SYSTEM_PROMPT.replace("%PUBLIC_SHOP_URL%", public_shop_url).replace("%BOT_USERNAME%", bot_username).replace("%BRAND_NAME%", brand_name).replace("%APP_RECOMMENDATION%", _build_app_recommendation()) + "\n\nПолный профиль клиента (используй для персонального ответа, НЕ показывай пользователю сырые данные без необходимости):\n" + profile_block
+        optional_sections = []
         if setup_instructions:
-            full_system += "\n\nРЕАЛЬНАЯ инструкция по подключению приложений (используй именно эти данные для вопросов о настройке/приложениях/скачивании — это те же приложения и ссылки, что видит пользователь в самом боте; НЕ упоминай другие приложения и не выдумывай другие ссылки):\n" + setup_instructions
+            optional_sections.append((
+                "setup",
+                "\n\nРЕАЛЬНАЯ инструкция по подключению приложений (используй именно эти данные для вопросов о настройке/приложениях/скачивании — это те же приложения и ссылки, что видит пользователь в самом боте; НЕ упоминай другие приложения и не выдумывай другие ссылки):\n" + setup_instructions,
+            ))
 
         # Автоматический RAG-поиск по базе знаний ДО обращения к модели — надёжнее,
         # чем полагаться на то, что модель сама решит вызвать search_knowledge_base
@@ -2669,9 +2814,6 @@ async def consult(req: ConsultRequest, request: Request, token: str = Depends(ve
         # Для платёжных вопросов пропускаем: там уже есть блок автопроверки
         # платежей и правила в промпте — статья БЗ лишь раздувает запрос.
         if not payment_precheck_needed:
-            # Автоматический RAG-поиск по базе знаний ДО обращения к модели — надёжнее,
-            # чем полагаться на то, что модель сама решит вызвать search_knowledge_base
-            # как инструмент (на практике вызывает не всегда, даже когда это уместно).
             try:
                 loop = asyncio.get_event_loop()
                 from database.knowledge_base import search_knowledge_base
@@ -2682,13 +2824,18 @@ async def consult(req: ConsultRequest, request: Request, token: str = Depends(ve
                 )
                 if kb_results:
                     kb_block = "\n\n".join(f"### {r['title']}\n{r['content']}" for r in kb_results)
-                    full_system += "\n\nКРИТИЧЕСКИ ВАЖНО: ниже — статья базы знаний поддержки, специально найденная как наиболее релевантная ИМЕННО этому вопросу клиента. Она приоритетнее твоих общих знаний по теме — основывай ответ на ней, а не на догадках или общей теории, даже если у тебя есть другое правдоподобное объяснение. Перескажи её суть своими словами, не копируй дословно:\n" + kb_block
+                    optional_sections.append((
+                        "kb",
+                        "\n\nКРИТИЧЕСКИ ВАЖНО: ниже — статья базы знаний поддержки, специально найденная как наиболее релевантная ИМЕННО этому вопросу клиента. Она приоритетнее твоих общих знаний по теме — основывай ответ на ней, а не на догадках или общей теории, даже если у тебя есть другое правдоподобное объяснение. Перескажи её суть своими словами, не копируй дословно:\n" + kb_block,
+                    ))
                     logger.info(f"📚 Автопоиск в базе знаний нашёл {len(kb_results)} статей (user {req.user_id})")
             except Exception as e:
                 logger.warning(f"Ошибка автопоиска в базе знаний: {e}")
 
         # последним: статьи базы знаний написаны для бота и иначе перекрывают это правило
-        full_system += _app_prompt(req.client)
+        app_section = _app_prompt(req.client)
+        if app_section:
+            optional_sections.append(("app", app_section))
 
     # Гарантированная проверка платежей ДО вызова модели: инструмент может не
     # вызваться (скриншоты обрабатываются без инструментов, а при TPM-лимите
@@ -2702,28 +2849,11 @@ async def consult(req: ConsultRequest, request: Request, token: str = Depends(ve
             logger.warning("Автопроверка платежей для AI не удалась (user %s): %s", req.user_id, precheck_err)
             precheck_block = ""
         if precheck_block:
-            full_system += precheck_block
+            # Essential-секция: бюджет её не обрезает и не удаляет.
+            optional_sections.append(("precheck", precheck_block))
 
-    if req.image_base64:
-        try:
-            reply_text = await analyze_screenshot(req.image_base64, req.message, full_system)
-        except Exception as e:
-            logger.error(f"Неожиданная ошибка анализа скриншота: {e}")
-            reply_text = "Не удалось проанализировать изображение прямо сейчас. Опишите проблему текстом, пожалуйста, или напишите в поддержку."
-        escalate = "[ESCALATE]" in reply_text
-        reply_text = reply_text.replace("[ESCALATE]", "").strip()
-        if not reply_text:
-            reply_text = "Не удалось проанализировать изображение."
-        if escalate:
-            asyncio.create_task(_notify_admins_escalation(req.user_id, req.message or "[скриншот]", history_messages))
-        response_id = uuid.uuid4().hex
-        async with _lock:
-            _save_history_row(req.user_id, "user", req.message or "[прислал скриншот]")
-            _save_history_row(req.user_id, "assistant", reply_text, response_id=response_id, escalate=escalate)
-        return ConsultResponse(reply=_restore_links(reply_text, customer_profile), escalate=escalate, response_id=response_id)
-
-    messages = [{"role": "system", "content": full_system}] + _with_client_rule(history_messages, req.client)
-
+    # Набор инструментов нужен ДО расчёта бюджета, чтобы fit_request знал, что
+    # именно уйдёт в модель, и мог сокращать инструменты, а не только текст.
     # Приложению не нужны веб-поиск, GitHub, платёжные и даже KB-инструменты:
     # профиль уже в промпте, а без схем инструментов ответы быстрее и не упираются в TPM-лимит.
     if app_client:
@@ -2735,14 +2865,76 @@ async def consult(req: ConsultRequest, request: Request, token: str = Depends(ve
         tools_for_client = [CHECK_PAYMENT_NOW_TOOL, SUGGEST_KEY_RENEWAL_TOOL]
     else:
         tools_for_client = [SEARCH_KNOWLEDGE_BASE_TOOL, WEB_SEARCH_TOOL, GITHUB_SEARCH_TOOL, GITHUB_LATEST_RELEASE_TOOL, CHECK_SERVER_STATUS_TOOL, CHECK_ACTIVE_DEVICES_TOOL, TOGGLE_AUTO_RENEWAL_TOOL, CLEAR_DEVICE_IPS_TOOL, LIST_DEVICES_TOOL, DISCONNECT_DEVICE_TOOL, SUGGEST_KEY_REPLACEMENT_TOOL, SUGGEST_KEY_RENEWAL_TOOL, CHECK_PAYMENT_NOW_TOOL]
-    tool_kwargs = {"tools": tools_for_client, "tool_choice": "auto"} if tools_for_client else {}
-    tool_kwargs_none = {"tools": tools_for_client, "tool_choice": "none"} if tools_for_client else {}
+
+    if req.image_base64:
+        # Скриншот уходит в vision-модель без истории и без инструментов —
+        # бюджет считаем только по системному промпту, который реально туда пойдёт.
+        fit = _fit_ai_request(
+            base_system=base_system,
+            optional_sections=optional_sections,
+            history_messages=[],
+            tools=[],
+            user_id=req.user_id,
+        )
+    else:
+        fit = _fit_ai_request(
+            base_system=base_system,
+            optional_sections=optional_sections,
+            history_messages=history_messages,
+            tools=tools_for_client,
+            user_id=req.user_id,
+        )
+    full_system = fit["full_system"]
+
+    if req.image_base64:
+        try:
+            reply_text = await analyze_screenshot(req.image_base64, req.message, full_system)
+        except Exception as e:
+            logger.error(f"Неожиданная ошибка анализа скриншота: {e}")
+            reply_text = "Не удалось проанализировать изображение прямо сейчас. Опишите проблему текстом, пожалуйста, или напишите в поддержку."
+        escalate = "[ESCALATE]" in reply_text
+        reply_text = reply_text.replace("[ESCALATE]", "").strip()
+        if not reply_text:
+            reply_text = "Не удалось проанализировать изображение."
+        if escalate and not eval_mode:
+            asyncio.create_task(_notify_admins_escalation(req.user_id, req.message or "[скриншот]", history_messages))
+        response_id = uuid.uuid4().hex
+        if not eval_mode:
+            async with _lock:
+                _save_history_row(req.user_id, "user", req.message or "[прислал скриншот]")
+                _save_history_row(req.user_id, "assistant", reply_text, response_id=response_id, escalate=escalate)
+        return ConsultResponse(reply=_restore_links(reply_text, customer_profile), escalate=escalate, response_id=response_id)
+
+    # В модель уходят только те история и инструменты, что прошли бюджет.
+    messages = [{"role": "system", "content": full_system}] + _with_client_rule(fit["history"], req.client)
+    fitted_tools = fit["tools"]
+    tool_kwargs = {"tools": fitted_tools, "tool_choice": "auto"} if fitted_tools else {}
+    tool_kwargs_none = {"tools": fitted_tools, "tool_choice": "none"} if fitted_tools else {}
+
+    # При 413 (TPM-лимит) сначала пробуем не «без инструментов» вообще, а с
+    # минимальным набором: проверка платежей и база знаний важнее прочих.
+    # Если основной набор уже минимальный — fallback не нужен.
+    fallback_tools: list = []
+    if fitted_tools:
+        if precheck_block:
+            fallback_candidates = [CHECK_PAYMENT_NOW_TOOL]
+        else:
+            fallback_candidates = [CHECK_PAYMENT_NOW_TOOL, SEARCH_KNOWLEDGE_BASE_TOOL]
+        fitted_names = {tool_name(t) for t in fitted_tools}
+        fallback_tools = [t for t in fallback_candidates if tool_name(t) in fitted_names]
+        if {tool_name(t) for t in fallback_tools} >= fitted_names:
+            fallback_tools = []
+    first_call_kwargs = dict(tool_kwargs)
+    if fallback_tools:
+        first_call_kwargs["fallback_tools"] = fallback_tools
+        first_call_kwargs["fallback_tool_choice"] = "auto"
 
     try:
         response = await _chat_completion_with_fallback(
             messages, max_tokens=1200, temperature=0.7,
-            timeout=15.0, **tool_kwargs,
+            timeout=15.0, **first_call_kwargs,
         )
+        _log_ai_usage(response, fit["estimated_tokens"])
         assistant_msg = response.choices[0].message
 
         if not assistant_msg.tool_calls and _looks_like_stray_tool_json(assistant_msg.content):
@@ -2953,21 +3145,24 @@ async def consult(req: ConsultRequest, request: Request, token: str = Depends(ve
         reply_text = _sanitize_reply(reply_text)
     except RateLimitError:
         logger.warning(f"Rate limit for user {req.user_id}")
-        asyncio.create_task(_notify_admins_escalation(req.user_id, req.message, history_messages))
-        _save_history_row(req.user_id, "user", req.message)
-        _save_history_row(req.user_id, "assistant", "Высокая нагрузка, попробуйте позже...", escalate=True)
+        if not eval_mode:
+            asyncio.create_task(_notify_admins_escalation(req.user_id, req.message, history_messages))
+            _save_history_row(req.user_id, "user", req.message)
+            _save_history_row(req.user_id, "assistant", "Высокая нагрузка, попробуйте позже...", escalate=True)
         return ConsultResponse(reply="Высокая нагрузка, попробуйте позже...", escalate=True)
     except (APIConnectionError, APIError) as e:
         logger.error(f"Groq API error: {e}")
-        asyncio.create_task(_notify_admins_escalation(req.user_id, req.message, history_messages))
-        _save_history_row(req.user_id, "user", req.message)
-        _save_history_row(req.user_id, "assistant", "Ошибка API, передаю оператору", escalate=True)
+        if not eval_mode:
+            asyncio.create_task(_notify_admins_escalation(req.user_id, req.message, history_messages))
+            _save_history_row(req.user_id, "user", req.message)
+            _save_history_row(req.user_id, "assistant", "Ошибка API, передаю оператору", escalate=True)
         return ConsultResponse(reply="Ошибка API, передаю оператору", escalate=True)
     except Exception as e:
         logger.error(f"Consult unexpected error: {e}")
-        asyncio.create_task(_notify_admins_escalation(req.user_id, req.message, history_messages))
-        _save_history_row(req.user_id, "user", req.message)
-        _save_history_row(req.user_id, "assistant", "Не удалось получить ответ вовремя, попробуйте ещё раз или обратитесь в поддержку", escalate=True)
+        if not eval_mode:
+            asyncio.create_task(_notify_admins_escalation(req.user_id, req.message, history_messages))
+            _save_history_row(req.user_id, "user", req.message)
+            _save_history_row(req.user_id, "assistant", "Не удалось получить ответ вовремя, попробуйте ещё раз или обратитесь в поддержку", escalate=True)
         return ConsultResponse(reply="Не удалось получить ответ вовремя, попробуйте ещё раз или обратитесь в поддержку", escalate=True)
 
     escalate = "[ESCALATE]" in reply_text
@@ -2975,13 +3170,14 @@ async def consult(req: ConsultRequest, request: Request, token: str = Depends(ve
     if not reply_text:
         reply_text = "Передаю ваш вопрос администратору, он ответит вам в ближайшее время."
 
-    if escalate:
+    if escalate and not eval_mode:
         asyncio.create_task(_notify_admins_escalation(req.user_id, req.message, history_messages))
 
     response_id = uuid.uuid4().hex
-    async with _lock:
-        _save_history_row(req.user_id, "user", req.message)
-        _save_history_row(req.user_id, "assistant", reply_text, response_id=response_id, escalate=escalate)
+    if not eval_mode:
+        async with _lock:
+            _save_history_row(req.user_id, "user", req.message)
+            _save_history_row(req.user_id, "assistant", reply_text, response_id=response_id, escalate=escalate)
 
     return ConsultResponse(reply=_restore_links(reply_text, customer_profile), escalate=escalate, response_id=response_id)
 

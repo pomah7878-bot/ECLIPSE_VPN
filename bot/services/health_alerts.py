@@ -1,4 +1,4 @@
-"""Оповещения администратору о сбоях: узел, панель, диск, бэкапы, планировщик.
+"""Оповещения администратору о сбоях: узел, панель, каскады, диск, бэкапы, планировщик.
 
 Раз в 5 минут бот проверяет систему теми же проверками, что и экран «🩺 Диагностика»,
 и пишет админам в Telegram, когда что-то упало или снова заработало.
@@ -98,7 +98,7 @@ def _markup():
 
 
 async def collect_alert_checks() -> List[Check]:
-    """Проверки, о которых стоит сообщать сразу: панели и узлы, диск, бэкапы, планировщик."""
+    """Проверки, о которых стоит сообщать сразу: панели и узлы, каскады, диск, бэкапы, планировщик."""
     from bot.services import system_health as sh
     loop = asyncio.get_running_loop()
     sync = await loop.run_in_executor(None, lambda: [sh.check_disk(), sh.check_backups(), sh.check_scheduler()])
@@ -106,13 +106,19 @@ async def collect_alert_checks() -> List[Check]:
         panels = await sh.check_panels()
     except Exception as e:
         panels = [("🔴", "Панели", sh._short_error(e))]
+    try:  # рассинхрон outbound'ов мастера и inbound'ов нод (каскады REALITY)
+        from bot.services.cascade_check import check_cascades
+        cascades = [await check_cascades()]
+    except Exception as e:  # noqa: BLE001
+        logger.debug("Проверка каскадов не выполнена: %s", e)
+        cascades = []
     try:  # блокировки IP по данным cheburcheck.ru (раз в 2 часа)
         from bot.services import block_check
         blocks = await block_check.scheduled_checks()
     except Exception as e:  # noqa: BLE001
         logger.debug("Проверка блокировок не выполнена: %s", e)
         blocks = []
-    return list(sync) + list(panels) + list(blocks)
+    return list(sync) + list(panels) + list(blocks) + cascades
 
 
 async def collect_probe_checks() -> List[Check]:

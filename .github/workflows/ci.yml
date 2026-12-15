@@ -103,6 +103,14 @@ jobs:
         run: |
           python -m unittest tests.test_app_page -v
 
+      - name: Reliability tests (cascade diagnostics, probe persistence, smoke)
+        run: |
+          python -m unittest tests.test_cascade_check tests.test_probe_persistence tests.test_smoke_check -v
+
+      - name: AI budget and eval suite tests
+        run: |
+          python -m unittest tests.test_ai_budget tests.test_ai_eval -v
+
       - name: Button icons tests (branding)
         run: |
           python -m unittest tests.test_button_icons -v

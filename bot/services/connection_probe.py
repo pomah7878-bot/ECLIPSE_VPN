@@ -26,6 +26,7 @@ import asyncio
 import base64
 import json
 import logging
+import math
 import os
 import shutil
 import socket
@@ -41,6 +42,7 @@ logger = logging.getLogger(__name__)
 
 KEY_SETTING = "probe_key_id"
 AUTO_SETTING = "probe_auto"
+SUMMARY_SETTING = "probe_last_summary"
 CONNECT_TIMEOUT = 4.0
 XRAY_TIMEOUT = 14.0
 XRAY_PARALLEL = 3
@@ -93,6 +95,68 @@ def auto_enabled() -> bool:
 def set_auto(enabled: bool) -> None:
     from database.db_settings import set_setting
     set_setting(AUTO_SETTING, "1" if enabled else "0")
+
+
+# ------------------------------------------------------------------ сводка последней проверки
+
+def _normalize_summary(data: Any) -> Dict[str, Any]:
+    """Компактная сводка проверки или {} для битых/неполных данных."""
+    if not isinstance(data, dict):
+        return {}
+    at = data.get("at")
+    total = data.get("total")
+    if isinstance(at, bool) or isinstance(total, bool) or at is None or total is None:
+        return {}
+    try:
+        at_value = float(at)
+        total_value = int(total)
+    except (TypeError, ValueError, OverflowError):
+        return {}
+    if not math.isfinite(at_value) or at_value <= 0 or total_value < 0:
+        return {}
+    summary: Dict[str, Any] = {"at": at_value, "total": total_value}
+    for field in ("ok", "warn", "bad", "skip"):
+        try:
+            value = int(data.get(field) or 0)
+        except (TypeError, ValueError):
+            value = 0
+        summary[field] = max(0, value)
+    summary["error"] = str(data.get("error") or "").strip()
+    key_id = data.get("key_id")
+    try:
+        summary["key_id"] = int(key_id) if key_id not in (None, "") else None
+    except (TypeError, ValueError):
+        summary["key_id"] = None
+    return summary
+
+
+def save_summary(summary: Dict[str, Any]) -> None:
+    """Запоминает сводку последней проверки и сохраняет её в настройках БД.
+
+    Сводка переживает перезапуск бота: «Диагностика» после рестарта показывает
+    итог последней проверки, а не «ещё не проверялись»."""
+    clean = _normalize_summary(summary)
+    if not clean:
+        return
+    last_summary.clear()
+    last_summary.update(clean)
+    try:
+        from database.db_settings import set_setting
+        set_setting(SUMMARY_SETTING, json.dumps(clean, ensure_ascii=False, separators=(",", ":")))
+    except Exception as e:  # noqa: BLE001
+        logger.debug("Сводка проверки подключений не сохранена: %s", type(e).__name__)
+
+
+def load_summary() -> Dict[str, Any]:
+    """Последняя сохранённая сводка из настроек. Битый JSON/ошибки → {}."""
+    try:
+        from database.db_settings import get_setting
+        raw = get_setting(SUMMARY_SETTING, "")
+        if not raw:
+            return {}
+        return _normalize_summary(json.loads(raw))
+    except Exception:  # noqa: BLE001
+        return {}
 
 
 def _find_binary(name: str, paths: Tuple[str, ...]) -> Optional[str]:
@@ -609,11 +673,15 @@ async def probe_all(key: Dict[str, Any], use_xray: bool = True) -> Dict[str, Any
     """Проверяет все подключения ключа. Возвращает {results, xray, error}."""
     xray = find_xray() if use_xray else None
     singbox = find_singbox() if use_xray else None
+    key_id = key.get("id") if isinstance(key, dict) else None
     try:
         items = await load_links(key)
     except Exception as e:  # noqa: BLE001
         from bot.services.system_health import _short_error
-        return {"results": [], "xray": bool(xray), "error": _short_error(e)}
+        error = _short_error(e)
+        save_summary({"at": time.time(), "total": 0, "ok": 0, "warn": 0, "bad": 0, "skip": 0,
+                      "error": error, "key_id": key_id})
+        return {"results": [], "xray": bool(xray), "error": error}
     sem = asyncio.Semaphore(XRAY_PARALLEL)
 
     async def one(item: Dict[str, Any]) -> Dict[str, Any]:
@@ -648,9 +716,8 @@ async def probe_all(key: Dict[str, Any], use_xray: bool = True) -> Dict[str, Any
                "warn": sum(1 for r in clean if r["status"] == "warn"),
                "ok": sum(1 for r in clean if r["status"] == "ok"),
                "skip": sum(1 for r in clean if r["status"] == "skip"),
-               "real": bool(xray)}
-    last_summary.clear()
-    last_summary.update(summary)
+               "error": "", "key_id": key_id}
+    save_summary(summary)
     return {"results": clean, "xray": bool(xray), "error": ""}
 
 
@@ -671,6 +738,19 @@ async def probe_configured() -> Optional[Dict[str, Any]]:
 _ICON = {"ok": "✅", "warn": "⚠️", "bad": "🔴", "skip": "⚪"}
 
 
+def _when_text(minutes: int) -> str:
+    """«5 мин назад» / «2 ч назад» / «3 дн назад» — без «120 мин назад»."""
+    minutes = max(0, int(minutes))
+    if minutes < 1:
+        return "только что"
+    if minutes < 60:
+        return f"{minutes} мин назад"
+    hours = minutes // 60
+    if hours < 24:
+        return f"{hours} ч назад"
+    return f"{hours // 24} дн назад"
+
+
 def to_checks(report: Dict[str, Any]) -> List[Check]:
     """Проверки для оповещений: на каждое подключение строка (значок, название, подробности)."""
     from bot.services.system_health import _hide_addresses
@@ -684,15 +764,18 @@ def check_connections_summary() -> Check:
     """Строка для экрана «Диагностика»: итог последней проверки подключений."""
     if get_key_id() is None:
         return ("⚪", "Подключения", "ключ для проверки не выбран")
-    if not last_summary:
+    # Сводка живёт в памяти, а после перезапуска бота читается из настроек БД.
+    summary = _normalize_summary(last_summary) or load_summary()
+    if not summary:
         return ("⚪", "Подключения", "ещё не проверялись")
-    age = int((time.time() - last_summary["at"]) // 60)
-    when = "только что" if age < 1 else f"{age} мин назад"
-    checked = last_summary["total"] - last_summary.get("skip", 0)
-    text = f"проверено {checked} из {last_summary['total']}, не работает {last_summary['bad']} ({when})"
-    if last_summary["bad"]:
+    when = _when_text(int((time.time() - summary["at"]) // 60))
+    if summary.get("error"):
+        return ("🔴", "Подключения", f"не удалось проверить: {summary['error']} ({when})")
+    checked = summary["total"] - summary.get("skip", 0)
+    text = f"проверено {checked} из {summary['total']}, не работает {summary['bad']} ({when})"
+    if summary["bad"]:
         return ("🔴", "Подключения", text)
-    if last_summary["warn"]:
+    if summary["warn"]:
         return ("⚠️", "Подключения", text)
     return ("✅", "Подключения", text)
 
