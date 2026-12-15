@@ -260,6 +260,13 @@ check(
     and "X-Eval-Mode" in text("ai_support_main.py")
     and "tests.test_ai_eval" in ci,
 )
+check(
+    "политика возвратов есть в AI и базе знаний",
+    "возврат после получения ключа не предусмотрен" in text("ai_support_main.py").lower()
+    and "REFUND_POLICY_KB_TITLE" in text("ai_support_main.py")
+    and "refund_request" in text("scripts/ai_eval.py")
+    and "refund_insist" in text("scripts/ai_eval.py"),
+)
 
 failed = [r for r in results if r[0] == "FAIL"]
 for status, name, detail in results:
