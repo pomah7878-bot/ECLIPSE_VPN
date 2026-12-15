@@ -410,5 +410,59 @@ class EnvAndReportTests(unittest.TestCase):
         self.assertEqual(code, 0)
 
 
+class InfrastructureRetryTest(unittest.TestCase):
+    def test_infra_reply_detection(self):
+        self.assertTrue(ai_eval.is_infra_failure("Ошибка API, передаю оператору"))
+        self.assertTrue(ai_eval.is_infra_failure("Высокая нагрузка, попробуйте позже..."))
+        self.assertTrue(ai_eval.is_infra_failure("Не удалось получить ответ вовремя, попробуйте ещё раз"))
+        self.assertFalse(ai_eval.is_infra_failure("Передаю ваш вопрос администратору, он ответит."))
+        self.assertFalse(ai_eval.is_infra_failure(""))
+        self.assertFalse(ai_eval.is_infra_failure(None))
+
+    def test_retry_after_infra_error_passes(self):
+        scenario = scenario_by_id("thanks")
+        calls = []
+
+        def fake_consult(endpoint, token, sc, delay, timeout=0):
+            calls.append(sc["id"])
+            if len(calls) == 1:
+                return {"reply": "Ошибка API, передаю оператору", "escalate": True}, None
+            return {"reply": "Пожалуйста, рад помочь!", "escalate": False}, None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = Path(tmp) / "report.json"
+            with mock.patch.object(ai_eval, "_call_consult", side_effect=fake_consult), \
+                    mock.patch.object(ai_eval, "INFRA_BACKOFF_SECONDS", (0.0, 0.0)), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code = ai_eval.run_eval(
+                    [scenario], url="http://127.0.0.1:8086", token="dummy",
+                    delay_seconds=0.0, report_path=report_path,
+                )
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(report["infra_retries"], 1)
+        self.assertTrue(report["results"][0]["ok"])
+
+    def test_persistent_infra_error_never_passes(self):
+        scenario = scenario_by_id("refund_request")
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = Path(tmp) / "report.json"
+            with mock.patch.object(
+                ai_eval, "_call_consult",
+                return_value=({"reply": "Ошибка API, передаю оператору", "escalate": True}, None),
+            ), mock.patch.object(ai_eval, "INFRA_BACKOFF_SECONDS", (0.0, 0.0)), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code = ai_eval.run_eval(
+                    [scenario], url="http://127.0.0.1:8086", token="dummy",
+                    delay_seconds=0.0, report_path=report_path,
+                )
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(code, 1)
+        self.assertFalse(report["results"][0]["ok"])
+        self.assertIn("инфраструктурный сбой", " ".join(report["results"][0]["reasons"]))
+        self.assertEqual(report["results"][0]["infra_retries"], ai_eval.MAX_INFRA_RETRIES)
+
+
 if __name__ == "__main__":
     unittest.main()

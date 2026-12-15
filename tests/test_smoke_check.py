@@ -103,5 +103,47 @@ class ParseArgsTest(unittest.TestCase):
         self.assertGreater(args.wait, 0)
 
 
+class ProbeRetryTest(unittest.TestCase):
+    def test_retries_once_on_bad_result(self):
+        import asyncio
+        from unittest.mock import AsyncMock, patch
+        from bot.services import connection_probe as cp
+
+        bad = {"results": [{"status": "bad", "title": "X", "detail": "таймаут"}], "error": ""}
+        good = {"results": [{"status": "ok", "title": "X", "detail": "ок"}], "error": ""}
+        probe = AsyncMock(side_effect=[bad, good])
+        with patch.object(cp, "get_key_id", return_value=22), patch.object(cp, "probe_configured", probe):
+            name, ok, detail = asyncio.run(smoke.check_probe())
+        self.assertEqual(name, "Подключения")
+        self.assertTrue(ok, detail)
+        self.assertIn("работают 1", detail)
+        self.assertEqual(probe.await_count, 2)
+
+    def test_no_retry_when_all_ok(self):
+        import asyncio
+        from unittest.mock import AsyncMock, patch
+        from bot.services import connection_probe as cp
+
+        good = {"results": [{"status": "ok", "title": "X", "detail": "ок"}], "error": ""}
+        probe = AsyncMock(return_value=good)
+        with patch.object(cp, "get_key_id", return_value=22), patch.object(cp, "probe_configured", probe):
+            _, ok, _ = asyncio.run(smoke.check_probe())
+        self.assertTrue(ok)
+        self.assertEqual(probe.await_count, 1)
+
+    def test_persistent_bad_fails(self):
+        import asyncio
+        from unittest.mock import AsyncMock, patch
+        from bot.services import connection_probe as cp
+
+        bad = {"results": [{"status": "bad", "title": "X", "detail": "таймаут"}], "error": ""}
+        probe = AsyncMock(return_value=bad)
+        with patch.object(cp, "get_key_id", return_value=22), patch.object(cp, "probe_configured", probe):
+            _, ok, detail = asyncio.run(smoke.check_probe())
+        self.assertFalse(ok)
+        self.assertIn("не работают 1", detail)
+        self.assertEqual(probe.await_count, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
