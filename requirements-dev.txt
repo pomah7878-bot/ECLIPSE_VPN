@@ -1,0 +1,16 @@
+# Dev-зависимости для локальной разработки и проверок (на прод не ставятся).
+# Окружение как на проде и в CI: Python 3.12.
+# Установка: python -m pip install -r requirements-dev.txt
+-r requirements.txt
+
+# Оценка токенов AI-запроса (калибровка бюджета в bot/services/ai_budget.py)
+tiktoken>=0.14,<1
+
+# Тесты: канонический прогон — python -m unittest; pytest удобен для точечных
+pytest>=9,<10
+
+# Линтер Python (например: ruff check --select F,E9 <файлы>)
+ruff>=0.17,<1
+
+# Локальный shellcheck для auto_deploy.sh/install.sh (тот же, что в CI)
+shellcheck-py>=0.11,<1

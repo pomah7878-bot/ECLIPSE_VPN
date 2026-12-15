@@ -267,6 +267,17 @@ check(
     and "refund_request" in text("scripts/ai_eval.py")
     and "refund_insist" in text("scripts/ai_eval.py"),
 )
+check(
+    "dev-окружение зафиксировано (requirements-dev.txt)",
+    os.path.exists("requirements-dev.txt")
+    and "-r requirements.txt" in text("requirements-dev.txt")
+    and all(
+        name in text("requirements-dev.txt")
+        for name in ("tiktoken", "pytest", "ruff", "shellcheck-py")
+    )
+    and "requirements-dev.txt" in text("CONTRIBUTING.md")
+    and "requirements-dev.txt" in ci,
+)
 
 failed = [r for r in results if r[0] == "FAIL"]
 for status, name, detail in results:
