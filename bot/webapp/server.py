@@ -3144,7 +3144,7 @@ def _is_browser_request(request: web.Request) -> bool:
 
 
 def _parse_sub_configs(body: bytes, strip_emails=()) -> list:
-    """Подключения из тела подписки (base64 или текст): [{proto, net, sec, port, name, link}] — как метки в 3x-ui."""
+    """Подключения из тела подписки (base64 или текст): [{proto, net, sec, port, host, name, link}] — как метки в 3x-ui."""
     import urllib.parse as _up
     raw = body.decode("utf-8", "ignore").strip() if isinstance(body, (bytes, bytearray)) else str(body or "")
     if "://" not in raw:
@@ -3163,22 +3163,25 @@ def _parse_sub_configs(body: bytes, strip_emails=()) -> list:
         if "://" not in ln:
             continue
         proto = ln.split("://", 1)[0].lower()
-        name = net = sec = port = ""
+        name = net = sec = port = host = ""
         try:
             if proto == "vmess":
                 j = json.loads(_b64(ln.split("://", 1)[1].split("#")[0]))
                 name, net, sec, port = j.get("ps", ""), j.get("net", ""), j.get("tls", ""), str(j.get("port", "") or "")
+                host = str(j.get("add", "") or j.get("host", "") or "")
             elif proto == "vpn":  # AmneziaWG: base64url текста .conf, название — строка «# …»
                 conf = _b64(ln.split("://", 1)[1])
                 m = re.search(r"^#\s?(.*)$", conf, re.M)
                 name = m.group(1).strip() if m else ""
-                m = re.search(r"^Endpoint\s*=\s*.+:(\d+)\s*$", conf, re.M)
-                port = m.group(1) if m else ""
+                m = re.search(r"^Endpoint\s*=\s*(.+):(\d+)\s*$", conf, re.M)
+                if m:
+                    host, port = m.group(1).strip(), m.group(2)
             else:
                 u = _up.urlsplit(ln)
                 q = _up.parse_qs(u.query)
                 net, sec = (q.get("type") or [""])[0], (q.get("security") or [""])[0]
                 port = str(u.port or (q.get("port") or [""])[0] or "")
+                host = u.hostname or ""
                 name = _up.unquote(u.fragment)
                 if proto == "tuic":
                     net, sec = "quic", "tls"
@@ -3193,7 +3196,7 @@ def _parse_sub_configs(body: bytes, strip_emails=()) -> list:
             if e and name.lower().endswith("-" + e.lower()):
                 name = name[: -len(e) - 1].rstrip()
         out.append({"proto": proto, "net": net.upper()[:12], "sec": sec.upper()[:12], "port": port[:6],
-                    "name": name[:120], "link": ln})
+                    "host": host[:255], "name": name[:120], "link": ln})
     return out[:200]
 
 
