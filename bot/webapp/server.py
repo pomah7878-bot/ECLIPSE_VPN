@@ -159,9 +159,19 @@ def _validate_init_data(init_data: str, bot_token: str) -> Optional[int]:
         parse_webapp_init_data,
     )
 
+    # Rate-limit на невалидные initData по IP (защита от brute-force атак)
+    client_ip = getattr(_validate_init_data, '_current_ip', '0.0.0.0')
+    rl_key = f"initdata:invalid:{client_ip}"
+    if not _rl_allowed(rl_key, limit=20, window=60):
+        logger.warning(
+            "WebApp: initData rate-limit превышен для IP %s — временный бан на 60 сек", client_ip
+        )
+        return None
+
     try:
         if not check_webapp_signature(bot_token, init_data):
             logger.warning("WebApp: initData signature invalid — access denied")
+            _rl_record(rl_key)
             logger.debug(f"WebApp DEBUG: init_data_len={len(init_data)}")
             return None
 
@@ -252,6 +262,9 @@ def _get_telegram_id(request: web.Request) -> Optional[int]:
     Возвращает telegram_id или None.
     """
     from config import BOT_TOKEN
+
+    # Сохраняем IP клиента для rate-limit в _validate_init_data
+    _validate_init_data._current_ip = request.remote or "0.0.0.0"
 
     init_data = request.query.get("initData") or request.headers.get(
         "X-Init-Data", ""

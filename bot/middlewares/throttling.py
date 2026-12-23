@@ -6,12 +6,15 @@ Redis-backed limiter.
 """
 from __future__ import annotations
 
+import logging
 import time
 from collections import deque
 from typing import Any, Awaitable, Callable, Dict
 
 from aiogram import BaseMiddleware
 from aiogram.types import CallbackQuery, Message, TelegramObject
+
+logger = logging.getLogger(__name__)
 
 
 class ThrottlingMiddleware(BaseMiddleware):
@@ -85,7 +88,32 @@ class ThrottlingMiddleware(BaseMiddleware):
             return None
 
         bucket.append(now)
-        return await handler(event, data)
+
+        # Мониторинг медленных хендлеров (> 3 сек)
+        handler_name = getattr(handler, '__name__', None) or type(handler).__name__
+        started = time.monotonic()
+        try:
+            result = await handler(event, data)
+            elapsed = time.monotonic() - started
+            if elapsed > 5.0:
+                logger.warning(
+                    "🐌 МЕДЛЕННЫЙ ХЕНДЛЕР: %s — %.1f сек (user=%s, event=%s)",
+                    handler_name, elapsed, user_id, type(event).__name__,
+                )
+            elif elapsed > 3.0:
+                logger.info(
+                    "⏱️ Заметный хендлер: %s — %.1f сек (user=%s, event=%s)",
+                    handler_name, elapsed, user_id, type(event).__name__,
+                )
+            return result
+        except Exception:
+            elapsed = time.monotonic() - started
+            if elapsed > 3.0:
+                logger.warning(
+                    "🐌 МЕДЛЕННЫЙ ХЕНДЛЕР С ОШИБКОЙ: %s — %.1f сек (user=%s, event=%s)",
+                    handler_name, elapsed, user_id, type(event).__name__,
+                )
+            raise
 
 
 __all__ = ["ThrottlingMiddleware"]
