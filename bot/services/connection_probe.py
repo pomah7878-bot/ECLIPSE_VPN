@@ -48,6 +48,10 @@ XRAY_TIMEOUT = 14.0
 XRAY_PARALLEL = 3
 CERT_WARN_DAYS = 14
 CERT_BAD_DAYS = 3
+# Сколько SAN-доменов сертификата перебирать как альтернативный SNI при
+# рассинхроне REALITY (serverNames/dest). Ограничиваем, чтобы не растянуть
+# проверку: каждый кандидат — это отдельный запуск Xray до XRAY_TIMEOUT.
+_REALITY_SNI_RETRY_LIMIT = 6
 TEST_URLS = ("https://cp.cloudflare.com/generate_204", "https://www.gstatic.com/generate_204")
 XRAY_PATHS = (
     "/opt/eclipse-probe/xray",
@@ -267,6 +271,68 @@ def _tls_probe_sync(host: str, port: int, security: str, sni: str, insecure: boo
                 sock.close()
             except OSError:
                 pass
+
+
+def _reality_peer_hosts_sync(host: str, port: int, sni: str) -> List[str]:
+    """Список доменов сертификата, который отдаёт сервер при REALITY-рукопожатии.
+
+    При рассинхроне панели (SNI в ссылке указывает на один хост, а нода фактически
+    проксирует dest на другой) сервер отдаёт сертификат реального dest-хоста.
+    Возвращаем его SAN-домены (+ CN в конец), в нижнем регистре — их пробуем как
+    альтернативные SNI. Пустой список — если сертификат не удалось получить.
+
+    Python ``ssl.getpeercert()["subject"]`` на таких нодах отдаёт None (особенность
+    парсинга), поэтому домены извлекаем из DER через ``cryptography``, которая уже
+    используется в проекте (wg_probe, backup_crypto).
+    """
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    try:
+        with socket.create_connection((host, port), timeout=CONNECT_TIMEOUT) as sock:
+            sock.settimeout(CONNECT_TIMEOUT)
+            with ctx.wrap_socket(sock, server_hostname=sni or host) as tls:
+                der = tls.getpeercert(binary_form=True)
+                if not der:
+                    return []
+                from cryptography import x509
+                cert = x509.load_der_x509_certificate(der)
+                san_names: List[str] = []
+                try:
+                    san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName)
+                    san_names.extend(str(n.value).strip().lower() for n in san.value
+                                     if isinstance(n.value, str) and n.value.strip())
+                except Exception:  # noqa: BLE001
+                    pass
+                cn = ""
+                for c in cert.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME):
+                    cn = str(c.value).strip().lower()
+                    break
+                return _order_reality_candidates(cn, san_names)
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _order_reality_candidates(cn: str, san_names: List[str]) -> List[str]:
+    """Упорядочивает домены сертификата для перебора как альтернативные SNI.
+
+    Реальный dest REALITY-ноды чаще всего — «www.<CN>» или сам CN, поэтому их
+    пробуем первыми, остальные SAN — после. Возвращает список без дублей.
+    """
+    cn = (cn or "").strip().lower()
+    ordered: List[str] = []
+    if cn:
+        www_cn = f"www.{cn}" if not cn.startswith("www.") else cn
+        if www_cn in san_names:
+            ordered.append(www_cn)
+        if cn in san_names:
+            ordered.append(cn)
+    for name in san_names:
+        if name and name not in ordered:
+            ordered.append(name)
+    if cn and cn not in ordered:
+        ordered.append(cn)
+    return ordered
 
 
 def _fronting_whitelist(item: Dict[str, Any]) -> bool:
@@ -509,7 +575,67 @@ async def probe_xray(item: Dict[str, Any], xray: str) -> Dict[str, Any]:
             tls["pinnedPeerCertSha256"] = [tls["pinnedPeerCertSha256"]]
             result = await _run_xray(xray, outbound)
     result.pop("start_failed", None)
+
+    # Рассинхрон SNI REALITY: нода отдаёт сертификат другого хоста (dest), чем
+    # заявлено в ссылке (serverNames/serverName). Реальные клиенты берут SNI из
+    # dest и работают; наш тест воспроизвёл «плохой» SNI. Перепроверяем с SNI
+    # реального dest-хоста и, если трафик идёт, помечаем warn вместо bad.
+    if (
+        result.get("status") == "bad"
+        and str(item.get("protocol") or "").lower() == "vless"
+        and _query(link).get("security") == "reality"
+    ):
+        q = _query(link)
+        declared_sni = (q.get("sni") or "").strip().lower()
+        if declared_sni:
+            peer_hosts = await asyncio.get_running_loop().run_in_executor(
+                None,
+                _reality_peer_hosts_sync,
+                item["host"],
+                int(item["port"]),
+                declared_sni,
+            )
+            if declared_sni in peer_hosts:
+                # declared SNI валиден для сертификата — рассинхрона нет, причина
+                # падения иная (реально мёртвая нода). Не перепроверяем.
+                return result
+            # Рассинхрон: declared SNI отсутствует в SAN/CN сертификата ноды.
+            # Перебираем домены сертификата как альтернативные SNI (ограничено).
+            for alt_sni in peer_hosts[:_REALITY_SNI_RETRY_LIMIT]:
+                if alt_sni == declared_sni:
+                    continue
+                alt_link = _rewrite_sni(link, alt_sni)
+                if alt_link is None:
+                    continue
+                alt_outbound = link_to_outbound(alt_link, pin=pin)
+                if alt_outbound is None:
+                    continue
+                alt_result = await _run_xray(xray, alt_outbound)
+                alt_result.pop("start_failed", None)
+                if alt_result.get("status") == "ok":
+                    return {
+                        "status": "warn",
+                        "detail": (
+                            f"нода жива: SNI в ссылке «{declared_sni}» не совпадает с "
+                            f"сертификатом, работает «{alt_sni}» — проверьте serverNames/dest в панели"
+                        ),
+                        "ms": alt_result.get("ms"),
+                    }
     return result
+
+
+def _rewrite_sni(link: str, sni: str) -> str:
+    """Меняет параметр sni в vlесс-ссылке, возвращая None при сбое разбора."""
+    try:
+        parsed = urllib.parse.urlparse(link)
+        if not parsed.scheme or not parsed.hostname:
+            return None
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(parsed.query).items() if v}
+        q["sni"] = sni
+        query = urllib.parse.urlencode(q)
+        return urllib.parse.urlunparse(parsed._replace(query=query))
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def tuic_outbound(link: str) -> Optional[Dict[str, Any]]:

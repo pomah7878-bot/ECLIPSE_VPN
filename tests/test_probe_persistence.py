@@ -167,5 +167,47 @@ class ProbeSummaryPersistenceTest(unittest.TestCase):
         self.assertIn("не удалось проверить", detail)
 
 
+class RealitySniMismatchTest(unittest.TestCase):
+    """Рассинхрон SNI REALITY: проб определяет фактический dest-хост и помечает warn."""
+
+    def test_rewrite_sni_replaces_query_param(self):
+        link = ("vless://uuid@panel.rus.mooo.com:10443?type=tcp&security=reality"
+                "&sni=samsung.ru&fp=firefox&flow=xtls-rprx-vision&pbk=AAA&sid=BBB")
+        out = cp._rewrite_sni(link, "www.amd.com")
+        self.assertIsNotNone(out)
+        q = cp._query(out)
+        self.assertEqual(q["sni"], "www.amd.com")
+        # Остальные параметры сохраняются.
+        self.assertEqual(q["flow"], "xtls-rprx-vision")
+        self.assertEqual(q["pbk"], "AAA")
+        self.assertEqual(q["sid"], "BBB")
+
+    def test_rewrite_sni_adds_param_when_absent(self):
+        link = "vless://uuid@host:10443?type=tcp&security=reality&fp=firefox"
+        out = cp._rewrite_sni(link, "www.amd.com")
+        self.assertIsNotNone(out)
+        self.assertEqual(cp._query(out)["sni"], "www.amd.com")
+
+    def test_rewrite_sni_invalid_link_returns_none(self):
+        self.assertIsNone(cp._rewrite_sni("не ссылка", "www.amd.com"))
+
+    def test_order_reality_candidates_puts_www_cn_first(self):
+        san = ["amd.com", "account.amd.com", "www.amd.com", "download.amd.com"]
+        ordered = cp._order_reality_candidates("amd.com", san)
+        self.assertEqual(ordered[0], "www.amd.com")
+        self.assertEqual(ordered[1], "amd.com")
+        self.assertEqual(len(ordered), len(set(ordered)))  # без дублей
+        self.assertIn("account.amd.com", ordered)
+
+    def test_order_reality_candidates_no_cn(self):
+        san = ["a.example", "b.example"]
+        self.assertEqual(cp._order_reality_candidates("", san), san)
+
+    def test_order_reality_candidates_cn_not_in_san_appended(self):
+        san = ["a.example", "b.example"]
+        ordered = cp._order_reality_candidates("c.example", san)
+        self.assertEqual(ordered, ["a.example", "b.example", "c.example"])
+
+
 if __name__ == "__main__":
     unittest.main()
