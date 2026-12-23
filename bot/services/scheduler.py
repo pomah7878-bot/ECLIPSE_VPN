@@ -1788,14 +1788,14 @@ async def run_duplicate_detection_scheduler(bot: Bot) -> None:
 async def run_traffic_sync_scheduler(bot: Bot) -> None:
     """
     Background task to synchronize traffic every 5 minutes.
-    Every 6 cycles (≈30 min) additionally causes
+    Every 12 cycles (≈60 min) additionally causes
     materialize_subscription_state() to fit clients on panels
     under the current bot_mode.
 
     Args:
         bot: Bot instance
     """
-    logger.info("📊 Планировщик синхронизации трафика запущен (каждые 5 мин, materialize каждые 30 мин)")
+    logger.info("📊 Планировщик синхронизации трафика запущен (каждые 5 мин, materialize каждые 60 мин)")
 
     # First launch 30 seconds after the bot starts
     await asyncio.sleep(30)
@@ -1833,8 +1833,8 @@ async def run_traffic_sync_scheduler(bot: Bot) -> None:
                 except Exception as e:
                     logger.error(f"Ошибка обработки key_expired lifecycle events: {e}")
                 cycle += 1
-                # Reuse the same snapshots every sixth cycle (about 30 minutes).
-                if cycle % 6 == 0:
+                # Reuse the same snapshots every twelfth cycle (about 60 minutes).
+                if cycle % 12 == 0:
                     try:
                         await materialize_subscription_state(
                             keys=cycle_keys,

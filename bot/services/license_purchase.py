@@ -203,4 +203,13 @@ async def process_license_expiry_reminders(bot) -> None:
             buy = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="💳 Купить лицензию", callback_data="buy_license_open")]])
             await bot.send_message(lic["telegram_id"], text, parse_mode="HTML", reply_markup=with_home(buy))
         except Exception as e:
-            logger.warning(f"Напоминание о лицензии {mask_license_key(lic['license_key'])} не доставлено: {e}")
+            from bot.utils.delivery import is_bot_blocked_error
+            if is_bot_blocked_error(e):
+                from database.requests import mark_user_bot_blocked
+                mark_user_bot_blocked(lic["telegram_id"])
+                logger.info(
+                    "Пользователь %s помечен как заблокировавший бота (лицензия %s)",
+                    lic["telegram_id"], mask_license_key(lic["license_key"])
+                )
+            else:
+                logger.warning(f"Напоминание о лицензии {mask_license_key(lic['license_key'])} не доставлено: {e}")
