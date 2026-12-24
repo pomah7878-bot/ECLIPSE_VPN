@@ -46,12 +46,32 @@ def _balance_topup_amount_kb():
     return builder.as_markup()
 
 
+def _available_topup_providers() -> list[str]:
+    """Возвращает список доступных провайдеров пополнения баланса."""
+    from database.requests import is_yookassa_qr_configured, is_platega_configured
+
+    providers = []
+    if is_yookassa_qr_configured():
+        providers.append('yookassa')
+    if is_platega_configured():
+        providers.append('platega')
+    return providers
+
+
 @router.callback_query(F.data == "balance_topup_menu")
 async def balance_topup_menu_handler(callback: CallbackQuery, state: FSMContext):
     """Показывает выбор суммы пополнения личного баланса."""
     # Без сброса состояния любой следующий текст клиента попадал в ввод суммы.
     await state.clear()
     from bot.utils.text import safe_edit_or_send
+    if not _available_topup_providers():
+        await safe_edit_or_send(
+            callback.message,
+            "❌ Пополнение баланса сейчас недоступно.\n\n"
+            "Платёжный провайдер не настроен. Обратитесь в поддержку.",
+        )
+        await callback.answer()
+        return
     await safe_edit_or_send(
         callback.message,
         "💰 <b>Пополнение баланса</b>\n\nВыберите сумму пополнения:",
@@ -103,7 +123,7 @@ async def balance_topup_custom_amount_input(message: Message, state: FSMContext)
         return
 
     await state.clear()
-    await _process_balance_topup(
+    await _process_balance_topup_choose_provider(
         bot=message.bot,
         telegram_id=message.from_user.id,
         amount_rub=amount_rub,
@@ -114,11 +134,11 @@ async def balance_topup_custom_amount_input(message: Message, state: FSMContext)
 
 @router.callback_query(F.data.startswith("balance_topup_amount:"))
 async def balance_topup_amount_handler(callback: CallbackQuery, state: FSMContext):
-    """Создаёт заказ на пополнение баланса и запускает оплату через ЮKassa QR
-    для одной из готовых кнопок с фиксированной суммой."""
+    """Создаёт заказ на пополнение баланса и запускает оплату выбранным
+    способом для одной из готовых кнопок с фиксированной суммой."""
     amount_rub = int(callback.data.split(":")[1])
     telegram_id = callback.from_user.id
-    await _process_balance_topup(
+    await _process_balance_topup_choose_provider(
         bot=callback.bot,
         telegram_id=telegram_id,
         amount_rub=amount_rub,
@@ -128,20 +148,105 @@ async def balance_topup_amount_handler(callback: CallbackQuery, state: FSMContex
     await callback.answer()
 
 
-async def _process_balance_topup(*, bot, telegram_id: int, amount_rub: int, status_target, qr_target):
-    """Общая логика создания заказа на пополнение баланса и запуска оплаты
-    через ЮKassa QR. status_target — куда вывести статус "Создаём платёж"
-    (поддерживает и Message, и объект с safe_edit_or_send); qr_target —
-    объект с методом answer_photo (Message из callback или из пользовательского ввода)."""
-    from database.requests import create_pending_order
-    from bot.services.billing import create_yookassa_qr_payment
+def _topup_provider_choice_kb(amount_rub: int, providers: list[str]):
+    """Клавиатура выбора способа пополнения на данную сумму."""
+    from aiogram.types import InlineKeyboardButton
+    from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+    builder = InlineKeyboardBuilder()
+    for provider in providers:
+        if provider == 'yookassa':
+            builder.row(InlineKeyboardButton(
+                text="📱 СБП / банк (ЮKassa)",
+                callback_data=f"balance_topup_provider:yookassa:{amount_rub}",
+            ))
+        elif provider == 'platega':
+            builder.row(InlineKeyboardButton(
+                text="💸 Platega",
+                callback_data=f"balance_topup_provider:platega:{amount_rub}",
+            ))
+    builder.row(
+        InlineKeyboardButton(text="⬅️ Выбрать сумму", callback_data="balance_topup_menu"),
+        InlineKeyboardButton(text="🈴 На главную", callback_data="start"),
+    )
+    return builder.as_markup()
+
+
+async def _process_balance_topup_choose_provider(
+    *, bot, telegram_id: int, amount_rub: int, status_target, qr_target,
+) -> None:
+    """Определяет доступные способы пополнения. Если доступен только один —
+    сразу создаёт платёж. Если несколько — показывает выбор способа."""
     from bot.utils.text import safe_edit_or_send
+
+    providers = _available_topup_providers()
+    if not providers:
+        await safe_edit_or_send(
+            status_target,
+            "❌ Пополнение баланса сейчас недоступно.\n\n"
+            "Платёжный провайдер не настроен. Обратитесь в поддержку.",
+        )
+        return
+
+    if len(providers) == 1:
+        await _process_balance_topup(
+            bot=bot, telegram_id=telegram_id, amount_rub=amount_rub,
+            status_target=status_target, qr_target=qr_target,
+            provider=providers[0],
+        )
+        return
+
+    await safe_edit_or_send(
+        status_target,
+        f"💰 <b>Пополнение баланса на {amount_rub} ₽</b>\n\n"
+        "Выберите способ оплаты:",
+        reply_markup=_topup_provider_choice_kb(amount_rub, providers),
+    )
+
+
+@router.callback_query(F.data.startswith("balance_topup_provider:"))
+async def balance_topup_provider_handler(callback: CallbackQuery, state: FSMContext):
+    """Создаёт платёж на пополнение баланса выбранным провайдером."""
+    parts = callback.data.split(":")
+    provider = parts[1]
+    amount_rub = int(parts[2])
+    await _process_balance_topup(
+        bot=callback.bot,
+        telegram_id=callback.from_user.id,
+        amount_rub=amount_rub,
+        status_target=callback.message,
+        qr_target=callback.message,
+        provider=provider,
+    )
+    await callback.answer()
+
+
+async def _process_balance_topup(
+    *, bot, telegram_id: int, amount_rub: int, status_target, qr_target, provider: str = 'yookassa',
+):
+    """Общая логика создания заказа на пополнение баланса и запуска оплаты
+    выбранным провайдером (yookassa или platega). status_target — куда вывести
+    статус "Создаём платёж" (поддерживает и Message, и объект с safe_edit_or_send);
+    qr_target — объект с методом answer_photo."""
+    from database.requests import create_pending_order
+    from bot.utils.text import safe_edit_or_send
+
+    if provider not in ('yookassa', 'platega'):
+        provider = 'yookassa'
+    if provider not in _available_topup_providers():
+        logger.warning("Пополнение баланса недоступно: провайдер %s не настроен (telegram_id=%s)", provider, telegram_id)
+        await safe_edit_or_send(
+            status_target,
+            "❌ Пополнение баланса сейчас недоступно.\n\n"
+            "Платёжный провайдер не настроен. Обратитесь в поддержку.",
+        )
+        return
 
     from database.requests import get_user_internal_id
     user_id = get_user_internal_id(telegram_id)
 
     payment_id, order_id = create_pending_order(
-        user_id=user_id, tariff_id=None, payment_type="yookassa_qr", vpn_key_id=None
+        user_id=user_id, tariff_id=None, payment_type=provider, vpn_key_id=None
     )
 
     from database.connection import get_db
@@ -158,41 +263,18 @@ async def _process_balance_topup(*, bot, telegram_id: int, amount_rub: int, stat
 
     try:
         bot_info = await bot.get_me()
-        result = await create_yookassa_qr_payment(
-            amount_rub=amount_rub,
-            order_id=order_id,
-            description=__import__('bot.utils.payment_text', fromlist=['x']).topup_description(),
-            bot_name=bot_info.username,
-        )
-        from database.requests import save_yookassa_payment_id, schedule_payment_auto_check
-        save_yookassa_payment_id(order_id, result["yookassa_payment_id"])
-
-        # Фоновая автопроверка — как только ЮKassa подтвердит оплату,
-        # баланс зачислится и придёт уведомление БЕЗ нажатия "Я оплатил(а)"
-        try:
-            schedule_payment_auto_check(order_id, 'yookassa_qr', first_delay_seconds=30)
-        except Exception as queue_error:
-            logger.error(f"Не удалось поставить пополнение баланса в очередь автопроверки {order_id}: {queue_error}")
-
-        from aiogram.types import BufferedInputFile
-        from bot.keyboards.user import yookassa_qr_kb
-
-        qr_url = result.get("qr_url", "")
-        markup = yookassa_qr_kb(order_id, back_callback="start", qr_url=qr_url)
-
-        await qr_target.answer_photo(
-            photo=BufferedInputFile(result["qr_image_data"], filename="qr.png"),
-            caption=(
-                f"💰 <b>Пополнение баланса на {amount_rub} ₽</b>\n\n"
-                f"Отсканируйте QR-код или нажмите «💳 Оплатить» ниже — "
-                f"это удобнее, если вы открываете бота с того же телефона, "
-                f"с которого будете платить.\n\n"
-                f"✅ Баланс зачислится <b>автоматически</b> в течение минуты после оплаты — "
-                f"ничего дополнительно нажимать не нужно."
-            ),
-            parse_mode="HTML",
-            reply_markup=markup,
-        )
+        if provider == 'platega':
+            await _process_balance_topup_platega(
+                bot=bot, amount_rub=amount_rub, order_id=order_id,
+                bot_name=bot_info.username, telegram_id=telegram_id,
+                status_target=status_target, qr_target=qr_target,
+            )
+        else:
+            await _process_balance_topup_yookassa(
+                bot=bot, amount_rub=amount_rub, order_id=order_id,
+                bot_name=bot_info.username, telegram_id=telegram_id,
+                status_target=status_target, qr_target=qr_target,
+            )
     except Exception as e:
         logger.error(f"Не удалось создать платёж на пополнение баланса: {e}")
         await safe_edit_or_send(
@@ -200,6 +282,90 @@ async def _process_balance_topup(*, bot, telegram_id: int, amount_rub: int, stat
             "❌ Не удалось создать платёж. Попробуйте позже или обратитесь в поддержку.",
         )
         return
+
+
+async def _process_balance_topup_yookassa(
+    *, bot, amount_rub: int, order_id: str, bot_name: str, telegram_id: int, status_target, qr_target,
+) -> None:
+    """Создаёт ЮKassa QR-платёж для пополнения баланса и отправляет QR."""
+    from bot.services.billing import create_yookassa_qr_payment
+    from database.requests import save_yookassa_payment_id, schedule_payment_auto_check
+    from aiogram.types import BufferedInputFile
+    from bot.keyboards.user import yookassa_qr_kb
+
+    result = await create_yookassa_qr_payment(
+        amount_rub=amount_rub,
+        order_id=order_id,
+        description=__import__('bot.utils.payment_text', fromlist=['x']).topup_description(),
+        bot_name=bot_name,
+    )
+    save_yookassa_payment_id(order_id, result["yookassa_payment_id"])
+
+    # Фоновая автопроверка — как только ЮKassa подтвердит оплату,
+    # баланс зачислится и придёт уведомление БЕЗ нажатия "Я оплатил(а)"
+    try:
+        schedule_payment_auto_check(order_id, 'yookassa_qr', first_delay_seconds=30)
+    except Exception as queue_error:
+        logger.error(f"Не удалось поставить пополнение баланса в очередь автопроверки {order_id}: {queue_error}")
+
+    qr_url = result.get("qr_url", "")
+    markup = yookassa_qr_kb(order_id, back_callback="start", qr_url=qr_url)
+
+    await qr_target.answer_photo(
+        photo=BufferedInputFile(result["qr_image_data"], filename="qr.png"),
+        caption=(
+            f"💰 <b>Пополнение баланса на {amount_rub} ₽</b>\n\n"
+            f"Отсканируйте QR-код или нажмите «💳 Оплатить» ниже — "
+            f"это удобнее, если вы открываете бота с того же телефона, "
+            f"с которого будете платить.\n\n"
+            f"✅ Баланс зачислится <b>автоматически</b> в течение минуты после оплаты — "
+            f"ничего дополнительно нажимать не нужно."
+        ),
+        parse_mode="HTML",
+        reply_markup=markup,
+    )
+
+
+async def _process_balance_topup_platega(
+    *, bot, amount_rub: int, order_id: str, bot_name: str, telegram_id: int, status_target, qr_target,
+) -> None:
+    """Создаёт Platega-платёж для пополнения баланса и отправляет QR."""
+    from bot.services.billing import create_platega_payment
+    from database.requests import save_platega_transaction_id, schedule_payment_auto_check
+    from aiogram.types import BufferedInputFile
+    from bot.keyboards.user import platega_qr_kb
+
+    result = await create_platega_payment(
+        amount_rub=amount_rub,
+        order_id=order_id,
+        description=__import__('bot.utils.payment_text', fromlist=['x']).topup_description(),
+        bot_name=bot_name,
+        user_telegram_id=telegram_id,
+    )
+    save_platega_transaction_id(order_id, result["platega_transaction_id"])
+
+    # Фоновая автопроверка — баланс зачислится автоматически после оплаты
+    try:
+        schedule_payment_auto_check(order_id, 'platega', first_delay_seconds=30)
+    except Exception as queue_error:
+        logger.error(f"Не удалось поставить пополнение баланса (Platega) в очередь автопроверки {order_id}: {queue_error}")
+
+    qr_url = result.get("qr_url", "")
+    markup = platega_qr_kb(order_id, back_callback="start", qr_url=qr_url)
+
+    await qr_target.answer_photo(
+        photo=BufferedInputFile(result["qr_image_data"], filename="platega.png"),
+        caption=(
+            f"💰 <b>Пополнение баланса на {amount_rub} ₽</b>\n\n"
+            f"Отсканируйте QR-код или нажмите «💳 Оплатить» ниже — "
+            f"это удобнее, если вы открываете бота с того же телефона, "
+            f"с которого будете платить.\n\n"
+            f"✅ Баланс зачислится <b>автоматически</b> в течение минуты после оплаты — "
+            f"ничего дополнительно нажимать не нужно."
+        ),
+        parse_mode="HTML",
+        reply_markup=markup,
+    )
 BALANCE_PAYMENT_PAGE_KEY = 'balance_payment'
 
 

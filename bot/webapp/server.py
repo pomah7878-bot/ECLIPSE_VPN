@@ -1568,10 +1568,14 @@ async def handle_balance_topup(request: web.Request) -> web.Response:
         }, status=400)
     _rl_record(f"topup:{telegram_id}")
 
-    from database.requests import create_pending_order, get_user_internal_id, save_yookassa_payment_id, schedule_payment_auto_check
+    from database.requests import create_pending_order, get_user_internal_id, save_yookassa_payment_id, schedule_payment_auto_check, is_yookassa_qr_configured
     from database.connection import get_db
     from bot.services.billing import create_yookassa_qr_payment
     from bot.utils.payment_text import topup_description
+
+    if not is_yookassa_qr_configured():
+        logger.warning("Пополнение баланса (сайт) недоступно: ЮKassa не настроена (telegram_id=%s)", telegram_id)
+        return web.json_response({"error": "payment_not_configured", "message": "Пополнение баланса сейчас недоступно."}, status=503)
 
     user_id = get_user_internal_id(telegram_id)
     if not user_id:
