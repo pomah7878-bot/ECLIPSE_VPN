@@ -48,13 +48,22 @@ def _balance_topup_amount_kb():
 
 def _available_topup_providers() -> list[str]:
     """Возвращает список доступных провайдеров пополнения баланса."""
-    from database.requests import is_yookassa_qr_configured, is_platega_configured
+    from database.requests import (
+    is_yookassa_qr_configured,
+    is_platega_configured,
+    is_wata_configured,
+    is_cardlink_configured,
+)
 
     providers = []
     if is_yookassa_qr_configured():
         providers.append('yookassa')
     if is_platega_configured():
         providers.append('platega')
+    if is_wata_configured():
+        providers.append('wata')
+    if is_cardlink_configured():
+        providers.append('cardlink')
     return providers
 
 
@@ -165,6 +174,16 @@ def _topup_provider_choice_kb(amount_rub: int, providers: list[str]):
                 text="💸 Platega",
                 callback_data=f"balance_topup_provider:platega:{amount_rub}",
             ))
+        elif provider == 'wata':
+            builder.row(InlineKeyboardButton(
+                text="💳 WATA (карта / СБП)",
+                callback_data=f"balance_topup_provider:wata:{amount_rub}",
+            ))
+        elif provider == 'cardlink':
+            builder.row(InlineKeyboardButton(
+                text="💳 Cardlink (карта / СБП)",
+                callback_data=f"balance_topup_provider:cardlink:{amount_rub}",
+            ))
     builder.row(
         InlineKeyboardButton(text="⬅️ Выбрать сумму", callback_data="balance_topup_menu"),
         InlineKeyboardButton(text="🈴 На главную", callback_data="start"),
@@ -222,17 +241,15 @@ async def balance_topup_provider_handler(callback: CallbackQuery, state: FSMCont
 
 
 async def _process_balance_topup(
-    *, bot, telegram_id: int, amount_rub: int, status_target, qr_target, provider: str = 'yookassa',
+    *, bot, telegram_id: int, amount_rub: int, status_target, qr_target, provider: str,
 ):
     """Общая логика создания заказа на пополнение баланса и запуска оплаты
-    выбранным провайдером (yookassa или platega). status_target — куда вывести
-    статус "Создаём платёж" (поддерживает и Message, и объект с safe_edit_or_send);
+    выбранным провайдером (yookassa, platega, wata, cardlink).
+    status_target — куда вывести статус "Создаём платёж" (поддерживает и Message, и объект с safe_edit_or_send);
     qr_target — объект с методом answer_photo."""
     from database.requests import create_pending_order
     from bot.utils.text import safe_edit_or_send
 
-    if provider not in ('yookassa', 'platega'):
-        provider = 'yookassa'
     if provider not in _available_topup_providers():
         logger.warning("Пополнение баланса недоступно: провайдер %s не настроен (telegram_id=%s)", provider, telegram_id)
         await safe_edit_or_send(
@@ -265,6 +282,18 @@ async def _process_balance_topup(
         bot_info = await bot.get_me()
         if provider == 'platega':
             await _process_balance_topup_platega(
+                bot=bot, amount_rub=amount_rub, order_id=order_id,
+                bot_name=bot_info.username, telegram_id=telegram_id,
+                status_target=status_target, qr_target=qr_target,
+            )
+        elif provider == 'wata':
+            await _process_balance_topup_wata(
+                bot=bot, amount_rub=amount_rub, order_id=order_id,
+                bot_name=bot_info.username, telegram_id=telegram_id,
+                status_target=status_target, qr_target=qr_target,
+            )
+        elif provider == 'cardlink':
+            await _process_balance_topup_cardlink(
                 bot=bot, amount_rub=amount_rub, order_id=order_id,
                 bot_name=bot_info.username, telegram_id=telegram_id,
                 status_target=status_target, qr_target=qr_target,
@@ -366,6 +395,90 @@ async def _process_balance_topup_platega(
         parse_mode="HTML",
         reply_markup=markup,
     )
+
+
+async def _process_balance_topup_wata(
+    *, bot, amount_rub: int, order_id: str, bot_name: str, telegram_id: int, status_target, qr_target,
+) -> None:
+    """Создаёт WATA-платёж для пополнения баланса и отправляет QR."""
+    from bot.services.billing import create_wata_payment
+    from database.requests import save_wata_link_id, schedule_payment_auto_check
+    from aiogram.types import BufferedInputFile
+    from bot.keyboards.user import wata_qr_kb
+
+    result = await create_wata_payment(
+        amount_rub=amount_rub,
+        order_id=order_id,
+        description=__import__('bot.utils.payment_text', fromlist=['x']).topup_description(),
+        bot_name=bot_name,
+    )
+    save_wata_link_id(order_id, result["wata_link_id"])
+
+    # Фоновая автопроверка — баланс зачислится автоматически после оплаты
+    try:
+        schedule_payment_auto_check(order_id, 'wata', first_delay_seconds=30)
+    except Exception as queue_error:
+        logger.error(f"Не удалось поставить пополнение баланса (WATA) в очередь автопроверки {order_id}: {queue_error}")
+
+    qr_url = result.get("qr_url", "")
+    markup = wata_qr_kb(order_id, back_callback="start", qr_url=qr_url)
+
+    await qr_target.answer_photo(
+        photo=BufferedInputFile(result["qr_image_data"], filename="wata.png"),
+        caption=(
+            f"💰 <b>Пополнение баланса на {amount_rub} ₽</b>\n\n"
+            f"Отсканируйте QR-код или нажмите «💳 Оплатить» ниже — "
+            f"это удобнее, если вы открываете бота с того же телефона, "
+            f"с которого будете платить.\n\n"
+            f"✅ Баланс зачислится <b>автоматически</b> в течение минуты после оплаты — "
+            f"ничего дополнительно нажимать не нужно."
+        ),
+        parse_mode="HTML",
+        reply_markup=markup,
+    )
+
+
+async def _process_balance_topup_cardlink(
+    *, bot, amount_rub: int, order_id: str, bot_name: str, telegram_id: int, status_target, qr_target,
+) -> None:
+    """Создаёт Cardlink-платёж для пополнения баланса и отправляет QR."""
+    from bot.services.billing import create_cardlink_payment
+    from database.requests import save_cardlink_bill_id, schedule_payment_auto_check
+    from aiogram.types import BufferedInputFile
+    from bot.keyboards.user import cardlink_qr_kb
+
+    result = await create_cardlink_payment(
+        amount_rub=amount_rub,
+        order_id=order_id,
+        description=__import__('bot.utils.payment_text', fromlist=['x']).topup_description(),
+        bot_name=bot_name,
+    )
+    save_cardlink_bill_id(order_id, result["cardlink_bill_id"])
+
+    # Фоновая автопроверка — баланс зачислится автоматически после оплаты
+    try:
+        schedule_payment_auto_check(order_id, 'cardlink', first_delay_seconds=30)
+    except Exception as queue_error:
+        logger.error(f"Не удалось поставить пополнение баланса (Cardlink) в очередь автопроверки {order_id}: {queue_error}")
+
+    qr_url = result.get("qr_url", "")
+    markup = cardlink_qr_kb(order_id, back_callback="start", qr_url=qr_url)
+
+    await qr_target.answer_photo(
+        photo=BufferedInputFile(result["qr_image_data"], filename="cardlink.png"),
+        caption=(
+            f"💰 <b>Пополнение баланса на {amount_rub} ₽</b>\n\n"
+            f"Отсканируйте QR-код или нажмите «💳 Оплатить» ниже — "
+            f"это удобнее, если вы открываете бота с того же телефона, "
+            f"с которого будете платить.\n\n"
+            f"✅ Баланс зачислится <b>автоматически</b> в течение минуты после оплаты — "
+            f"ничего дополнительно нажимать не нужно."
+        ),
+        parse_mode="HTML",
+        reply_markup=markup,
+    )
+
+
 BALANCE_PAYMENT_PAGE_KEY = 'balance_payment'
 
 
