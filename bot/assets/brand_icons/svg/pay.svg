@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 24 24">
+  <defs>
+    <linearGradient id="eclipseGold" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFF4CC"/>
+      <stop offset="0.34" stop-color="#F8D98F"/>
+      <stop offset="0.68" stop-color="#DEAB52"/>
+      <stop offset="1" stop-color="#B77C2B"/>
+    </linearGradient>
+    <linearGradient id="eclipseGoldHot" x1="4" y1="4" x2="20" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFAE8"/>
+      <stop offset="1" stop-color="#F1C567"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="#3B260D" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.9">
+    <rect width="20" height="14" x="2" y="5" rx="2" />
+  <line x1="2" x2="22" y1="10" y2="10" />
+  <path d="M6 14h2" />
+  </g>
+  <g fill="none" stroke="url(#eclipseGold)" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+    <rect width="20" height="14" x="2" y="5" rx="2" />
+  <line x1="2" x2="22" y1="10" y2="10" />
+  <path d="M6 14h2" />
+  </g>
+</svg>

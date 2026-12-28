@@ -915,8 +915,8 @@ class ButtonIconsTest(unittest.TestCase):
         from bot.services import button_icons as bi
         self.assertTrue(all("\ufe0f" not in e for e in bi.MENU_EMOJI))
         have, missing = bi.coverage({"🔑": "1", "⬅": "2"})
-        # 2 точных («🔑», «⬅») + 2 по алиасам: «🔐»→«🔑», «↩»→«⬅»
-        self.assertEqual(have, 4)
+        # Точные «🔑», «⬅» и три алиаса к ключу: «🛡», «🔒», «🔓».
+        self.assertEqual(have, 5)
         self.assertNotIn("🔑", missing)
 
 

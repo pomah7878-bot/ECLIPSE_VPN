@@ -1,4 +1,4 @@
-"""Иконки на кнопках (стиль «контурные иконки»).
+"""Иконки на кнопках (фирменный золотой контур ECLIPSE Signature).
 
 Telegram умеет показывать перед текстом кнопки иконку из набора пользовательских эмодзи
 (поле icon_custom_emoji_id). Здесь админ выбирает набор, а бот сам подменяет обычный эмодзи
@@ -15,6 +15,7 @@ Telegram умеет показывать перед текстом кнопки 
 import json
 import logging
 import re
+from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
@@ -32,8 +33,14 @@ _KEYCAP = "⃣"
 STATUS_EMOJI = frozenset("🟢🔴⚪🟡🔵🟠🟣⚫✅❌⛔⚠🚧🔘🔕🔔")
 
 
-# Эмодзи, с которых начинаются кнопки меню: по ним считается, насколько набор подходит
-MENU_EMOJI = "⬅ 🈴 🏠 ↩ ➡ 🔑 🔄 🎁 💳 💰 📅 ⌛ ⚡ 🔗 👤 👥 🔐 🆔 📋 📊 📂 📦 📝 📱 💬 📢 🌐 ⚙ 🔍 🧾 ⭐ ➕ ➖ ✏ 🗑 📥 🧹 🚫 📡 🛰 🖥 🧩 🗺 🩺 🧪".split()
+# Канонические эмодзи фирменного набора: по ним считается покрытие меню.
+# Держим в синхроне с bot/assets/brand_icons/manifest.json и brand_buttons.ICONS
+# (это проверяет tests/test_brand_icons.py).
+MENU_EMOJI = (
+    "⬅ 🏠 🔑 ⚡ 🛒 💳 💰 🎁 👤 👥 🎧 📖 🤖 ⚙ 📱 📲 🌐 📰 📡 📣 🏷 🤝 🎰 🎨 "
+    "🪪 🆔 🖥 🌍 🛰 🔗 🛡 📊 📈 ✉ 📞 📋 ✏ 📂 🔍 🛠 ℹ 👁 ⭐ ⏱ 📅 ⏳ 👑 🧾 📜 💾 📥 "
+    "📎 💬 🎫 🚀 ❓ ✖ 🗑 🔒 🔓 🧩 🔄 🚪 ➕ ➖ ➡ ✨"
+).split()
 
 # Семантические замены: наборы редко содержат все эмодзи бота (например, «🈴»
 # есть не везде, а «🏠» почти всегда). Если точного эмодзи в наборе нет —
@@ -42,20 +49,42 @@ ALIASES = {
     "🈴": ("🏠",),
     "↩": ("⬅",),
     "⌛": ("⏳",),
-    "🔗": ("🌐",),
-    "🔐": ("🔑",),
+    "🔐": ("🔑", "🔒"),
     "🆔": ("🪪",),
-    "📋": ("🧾",),
-    "📦": ("📥",),
+    "📦": ("📥", "📂"),
     "📝": ("✏",),
     "🧹": ("🗑",),
     "🚫": ("✖",),
-    "📡": ("🖥",),
+    "📡": ("📣", "🌐"),
+    "📢": ("📣", "📡"),
+    "📁": ("📂",),
+    "🖼": ("🎨",),
+    "📄": ("📜", "🧾"),
     "🛰": ("🌐",),
     "🧩": ("🛠",),
     "🗺": ("🌍",),
     "🩺": ("📊",),
     "🧪": ("🔍",),
+    "🎨": ("✨",),
+    "📖": ("📋", "✨"),
+    "📰": ("📣", "✨"),
+    "📲": ("📱",),
+    "📞": ("📱", "✨"),
+    "✉": ("💬",),
+    "🎰": ("🎁", "✨"),
+    "🤝": ("👥",),
+    "🔗": ("🌐",),
+    "🛡": ("🔑", "✨"),
+    "🔒": ("🔑",),
+    "🔓": ("🔑",),
+    "📈": ("📊",),
+    "🗣": ("🌐",),
+    "📋": ("🧾", "📜", "✨"),
+    "🪙": ("💳",),
+    "💎": ("💳",),
+    "🏦": ("💳",),
+    "💸": ("💳",),
+    "🌊": ("💳",),
 }
 
 
@@ -143,6 +172,77 @@ def icon_map() -> Dict[str, str]:
 
 def active() -> bool:
     return is_enabled() and bool(icon_map())
+
+
+# ── фирменный набор ECLIPSE Signature ───────────────────────────────────────
+
+BUNDLE_DIR = Path(__file__).resolve().parents[1] / "assets" / "brand_icons"
+BUNDLE_PACK = BUNDLE_DIR / "pack.json"
+BUNDLE_MANIFEST = BUNDLE_DIR / "manifest.json"
+
+
+def bundled_pack_info() -> Optional[Dict[str, object]]:
+    """Опубликованный фирменный набор из bot/assets/brand_icons/pack.json.
+
+    Файл создаёт scripts/publish_brand_icons.py после загрузки иконок в Telegram:
+    в нём лежат имя набора и {эмодзи: custom_emoji_id}. Без файла набор ещё не
+    загружен (или запуск был на другой установке).
+    """
+    try:
+        if not BUNDLE_PACK.exists():
+            return None
+        data = json.loads(BUNDLE_PACK.read_text(encoding="utf-8"))
+        mapping = data.get("emoji_map") or data.get("map") or {}
+        if not isinstance(mapping, dict):
+            return None
+        normalized = {
+            str(k).replace(_VS16, ""): str(v)
+            for k, v in mapping.items()
+            if str(k).strip() and str(v).strip()
+        }
+        name = str(data.get("name") or "").strip()
+        if not name or not normalized:
+            return None
+        return {
+            "name": name,
+            "title": str(data.get("title") or "ECLIPSE Signature"),
+            "map": normalized,
+        }
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def bundled_ready() -> bool:
+    return bundled_pack_info() is not None
+
+
+def apply_bundled_pack() -> Optional[Dict[str, object]]:
+    """Сохраняет фирменный набор в настройках и включает иконки.
+
+    Возвращает информацию о наборе либо None, если он ещё не опубликован.
+    """
+    info = bundled_pack_info()
+    if not info:
+        return None
+    from database.requests import set_setting
+    set_setting(KEY_PACK, str(info["name"]))
+    set_setting(KEY_MAP, json.dumps(info["map"], ensure_ascii=False))
+    set_setting(KEY_ENABLED, "1")
+    return info
+
+
+def save_bundled_pack(name: str, title: str, mapping: Dict[str, str], published_at: str = "") -> Path:
+    """Запоминает опубликованный набор рядом с иконками (переживает сброс настроек БД)."""
+    BUNDLE_DIR.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "name": name,
+        "title": title,
+        "emoji_map": {str(k).replace(_VS16, ""): str(v) for k, v in mapping.items()},
+    }
+    if published_at:
+        payload["published_at"] = published_at
+    BUNDLE_PACK.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return BUNDLE_PACK
 
 
 # ── набор иконок ─────────────────────────────────────────────────────────────

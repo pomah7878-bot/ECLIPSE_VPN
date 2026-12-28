@@ -1,0 +1,612 @@
+{
+  "title": "ECLIPSE Signature",
+  "short_name": "eclipse_signature",
+  "version": 1,
+  "canvas": 100,
+  "description": "Фирменный набор золотых контурных иконок ECLIPSE для кнопок Telegram-бота.",
+  "icons": [
+    {
+      "name": "back",
+      "kind": "back",
+      "emoji": "⬅️",
+      "key": "⬅",
+      "file": "png/back.png",
+      "svg": "svg/back.svg",
+      "source": "Lucide arrow-left"
+    },
+    {
+      "name": "home",
+      "kind": "home",
+      "emoji": "🏠",
+      "key": "🏠",
+      "file": "png/home.png",
+      "svg": "svg/home.svg",
+      "source": "Lucide house"
+    },
+    {
+      "name": "keys",
+      "kind": "keys",
+      "emoji": "🔑",
+      "key": "🔑",
+      "file": "png/keys.png",
+      "svg": "svg/keys.svg",
+      "source": "Lucide key-round"
+    },
+    {
+      "name": "connect",
+      "kind": "connect",
+      "emoji": "⚡",
+      "key": "⚡",
+      "file": "png/connect.png",
+      "svg": "svg/connect.svg",
+      "source": "ECLIPSE custom"
+    },
+    {
+      "name": "buy",
+      "kind": "buy",
+      "emoji": "🛒",
+      "key": "🛒",
+      "file": "png/buy.png",
+      "svg": "svg/buy.svg",
+      "source": "Lucide shopping-bag"
+    },
+    {
+      "name": "pay",
+      "kind": "pay",
+      "emoji": "💳",
+      "key": "💳",
+      "file": "png/pay.png",
+      "svg": "svg/pay.svg",
+      "source": "Lucide credit-card"
+    },
+    {
+      "name": "balance",
+      "kind": "balance",
+      "emoji": "💰",
+      "key": "💰",
+      "file": "png/balance.png",
+      "svg": "svg/balance.svg",
+      "source": "Lucide wallet"
+    },
+    {
+      "name": "trial",
+      "kind": "trial",
+      "emoji": "🎁",
+      "key": "🎁",
+      "file": "png/trial.png",
+      "svg": "svg/trial.svg",
+      "source": "Lucide gift"
+    },
+    {
+      "name": "profile",
+      "kind": "profile",
+      "emoji": "👤",
+      "key": "👤",
+      "file": "png/profile.png",
+      "svg": "svg/profile.svg",
+      "source": "Lucide user-round"
+    },
+    {
+      "name": "users",
+      "kind": "users/referral",
+      "emoji": "👥",
+      "key": "👥",
+      "file": "png/users.png",
+      "svg": "svg/users.svg",
+      "source": "Lucide users"
+    },
+    {
+      "name": "support",
+      "kind": "support",
+      "emoji": "🎧",
+      "key": "🎧",
+      "file": "png/support.png",
+      "svg": "svg/support.svg",
+      "source": "Lucide headphones"
+    },
+    {
+      "name": "guide",
+      "kind": "guide",
+      "emoji": "📖",
+      "key": "📖",
+      "file": "png/guide.png",
+      "svg": "svg/guide.svg",
+      "source": "Lucide book-open-text"
+    },
+    {
+      "name": "ai",
+      "kind": "ai",
+      "emoji": "🤖",
+      "key": "🤖",
+      "file": "png/ai.png",
+      "svg": "svg/ai.svg",
+      "source": "Lucide bot"
+    },
+    {
+      "name": "settings",
+      "kind": "settings",
+      "emoji": "⚙️",
+      "key": "⚙",
+      "file": "png/settings.png",
+      "svg": "svg/settings.svg",
+      "source": "Lucide settings"
+    },
+    {
+      "name": "devices",
+      "kind": "devices",
+      "emoji": "📱",
+      "key": "📱",
+      "file": "png/devices.png",
+      "svg": "svg/devices.svg",
+      "source": "Lucide smartphone"
+    },
+    {
+      "name": "app",
+      "kind": "app",
+      "emoji": "📲",
+      "key": "📲",
+      "file": "png/app.png",
+      "svg": "svg/app.svg",
+      "source": "ECLIPSE custom"
+    },
+    {
+      "name": "site",
+      "kind": "site/language",
+      "emoji": "🌐",
+      "key": "🌐",
+      "file": "png/site.png",
+      "svg": "svg/site.svg",
+      "source": "ECLIPSE custom"
+    },
+    {
+      "name": "news",
+      "kind": "news",
+      "emoji": "📰",
+      "key": "📰",
+      "file": "png/news.png",
+      "svg": "svg/news.svg",
+      "source": "Lucide newspaper"
+    },
+    {
+      "name": "channel",
+      "kind": "channel",
+      "emoji": "📡",
+      "key": "📡",
+      "file": "png/channel.png",
+      "svg": "svg/channel.svg",
+      "source": "Lucide radio-tower"
+    },
+    {
+      "name": "broadcast",
+      "kind": "broadcast/marketing",
+      "emoji": "📣",
+      "key": "📣",
+      "file": "png/broadcast.png",
+      "svg": "svg/broadcast.svg",
+      "source": "Lucide megaphone"
+    },
+    {
+      "name": "promo",
+      "kind": "promo",
+      "emoji": "🏷️",
+      "key": "🏷",
+      "file": "png/promo.png",
+      "svg": "svg/promo.svg",
+      "source": "Lucide tag"
+    },
+    {
+      "name": "collab",
+      "kind": "collab",
+      "emoji": "🤝",
+      "key": "🤝",
+      "file": "png/collab.png",
+      "svg": "svg/collab.svg",
+      "source": "Lucide handshake"
+    },
+    {
+      "name": "game",
+      "kind": "game",
+      "emoji": "🎰",
+      "key": "🎰",
+      "file": "png/game.png",
+      "svg": "svg/game.svg",
+      "source": "ECLIPSE custom"
+    },
+    {
+      "name": "palette",
+      "kind": "palette",
+      "emoji": "🎨",
+      "key": "🎨",
+      "file": "png/palette.png",
+      "svg": "svg/palette.svg",
+      "source": "Lucide palette"
+    },
+    {
+      "name": "license",
+      "kind": "license",
+      "emoji": "🪪",
+      "key": "🪪",
+      "file": "png/license.png",
+      "svg": "svg/license.svg",
+      "source": "Lucide id-card-lanyard"
+    },
+    {
+      "name": "id",
+      "kind": "id",
+      "emoji": "🆔",
+      "key": "🆔",
+      "file": "png/id.png",
+      "svg": "svg/id.svg",
+      "source": "Lucide id-card"
+    },
+    {
+      "name": "panel",
+      "kind": "panel",
+      "emoji": "🖥️",
+      "key": "🖥",
+      "file": "png/panel.png",
+      "svg": "svg/panel.svg",
+      "source": "Lucide layout-dashboard"
+    },
+    {
+      "name": "servers",
+      "kind": "servers",
+      "emoji": "🌍",
+      "key": "🌍",
+      "file": "png/servers.png",
+      "svg": "svg/servers.svg",
+      "source": "Lucide globe"
+    },
+    {
+      "name": "network",
+      "kind": "network",
+      "emoji": "🛰️",
+      "key": "🛰",
+      "file": "png/network.png",
+      "svg": "svg/network.svg",
+      "source": "Lucide satellite"
+    },
+    {
+      "name": "link",
+      "kind": "link",
+      "emoji": "🔗",
+      "key": "🔗",
+      "file": "png/link.png",
+      "svg": "svg/link.svg",
+      "source": "Lucide link"
+    },
+    {
+      "name": "shield",
+      "kind": "shield",
+      "emoji": "🛡️",
+      "key": "🛡",
+      "file": "png/shield.png",
+      "svg": "svg/shield.svg",
+      "source": "Lucide shield-check"
+    },
+    {
+      "name": "stats",
+      "kind": "stats",
+      "emoji": "📊",
+      "key": "📊",
+      "file": "png/stats.png",
+      "svg": "svg/stats.svg",
+      "source": "Lucide chart-column"
+    },
+    {
+      "name": "trend",
+      "kind": "trend",
+      "emoji": "📈",
+      "key": "📈",
+      "file": "png/trend.png",
+      "svg": "svg/trend.svg",
+      "source": "Lucide trending-up"
+    },
+    {
+      "name": "mail",
+      "kind": "mail",
+      "emoji": "✉️",
+      "key": "✉",
+      "file": "png/mail.png",
+      "svg": "svg/mail.svg",
+      "source": "Lucide mail"
+    },
+    {
+      "name": "phone",
+      "kind": "phone",
+      "emoji": "📞",
+      "key": "📞",
+      "file": "png/phone.png",
+      "svg": "svg/phone.svg",
+      "source": "Lucide phone"
+    },
+    {
+      "name": "copy",
+      "kind": "copy",
+      "emoji": "📋",
+      "key": "📋",
+      "file": "png/copy.png",
+      "svg": "svg/copy.svg",
+      "source": "Lucide copy"
+    },
+    {
+      "name": "edit",
+      "kind": "edit",
+      "emoji": "✏️",
+      "key": "✏",
+      "file": "png/edit.png",
+      "svg": "svg/edit.svg",
+      "source": "Lucide pencil-line"
+    },
+    {
+      "name": "folder",
+      "kind": "folder",
+      "emoji": "📂",
+      "key": "📂",
+      "file": "png/folder.png",
+      "svg": "svg/folder.svg",
+      "source": "Lucide folder"
+    },
+    {
+      "name": "search",
+      "kind": "search",
+      "emoji": "🔍",
+      "key": "🔍",
+      "file": "png/search.png",
+      "svg": "svg/search.svg",
+      "source": "Lucide search"
+    },
+    {
+      "name": "tools",
+      "kind": "tools",
+      "emoji": "🛠️",
+      "key": "🛠",
+      "file": "png/tools.png",
+      "svg": "svg/tools.svg",
+      "source": "Lucide wrench"
+    },
+    {
+      "name": "info",
+      "kind": "info",
+      "emoji": "ℹ️",
+      "key": "ℹ",
+      "file": "png/info.png",
+      "svg": "svg/info.svg",
+      "source": "Lucide info"
+    },
+    {
+      "name": "eye",
+      "kind": "eye",
+      "emoji": "👁️",
+      "key": "👁",
+      "file": "png/eye.png",
+      "svg": "svg/eye.svg",
+      "source": "Lucide eye"
+    },
+    {
+      "name": "star",
+      "kind": "star",
+      "emoji": "⭐",
+      "key": "⭐",
+      "file": "png/star.png",
+      "svg": "svg/star.svg",
+      "source": "Lucide star"
+    },
+    {
+      "name": "clock",
+      "kind": "clock",
+      "emoji": "⏱️",
+      "key": "⏱",
+      "file": "png/clock.png",
+      "svg": "svg/clock.svg",
+      "source": "Lucide clock"
+    },
+    {
+      "name": "calendar",
+      "kind": "calendar",
+      "emoji": "📅",
+      "key": "📅",
+      "file": "png/calendar.png",
+      "svg": "svg/calendar.svg",
+      "source": "Lucide calendar-days"
+    },
+    {
+      "name": "hourglass",
+      "kind": "hourglass",
+      "emoji": "⏳",
+      "key": "⏳",
+      "file": "png/hourglass.png",
+      "svg": "svg/hourglass.svg",
+      "source": "Lucide hourglass"
+    },
+    {
+      "name": "crown",
+      "kind": "crown",
+      "emoji": "👑",
+      "key": "👑",
+      "file": "png/crown.png",
+      "svg": "svg/crown.svg",
+      "source": "Lucide crown"
+    },
+    {
+      "name": "history",
+      "kind": "history",
+      "emoji": "🧾",
+      "key": "🧾",
+      "file": "png/history.png",
+      "svg": "svg/history.svg",
+      "source": "Lucide receipt-text"
+    },
+    {
+      "name": "logs",
+      "kind": "logs",
+      "emoji": "📜",
+      "key": "📜",
+      "file": "png/logs.png",
+      "svg": "svg/logs.svg",
+      "source": "Lucide scroll-text"
+    },
+    {
+      "name": "backup",
+      "kind": "backup",
+      "emoji": "💾",
+      "key": "💾",
+      "file": "png/backup.png",
+      "svg": "svg/backup.svg",
+      "source": "Lucide database-backup"
+    },
+    {
+      "name": "download",
+      "kind": "download",
+      "emoji": "📥",
+      "key": "📥",
+      "file": "png/download.png",
+      "svg": "svg/download.svg",
+      "source": "Lucide download"
+    },
+    {
+      "name": "attach",
+      "kind": "attach",
+      "emoji": "📎",
+      "key": "📎",
+      "file": "png/attach.png",
+      "svg": "svg/attach.svg",
+      "source": "Lucide paperclip"
+    },
+    {
+      "name": "chat",
+      "kind": "chat",
+      "emoji": "💬",
+      "key": "💬",
+      "file": "png/chat.png",
+      "svg": "svg/chat.svg",
+      "source": "Lucide message-circle"
+    },
+    {
+      "name": "ticket",
+      "kind": "ticket",
+      "emoji": "🎫",
+      "key": "🎫",
+      "file": "png/ticket.png",
+      "svg": "svg/ticket.svg",
+      "source": "Lucide ticket"
+    },
+    {
+      "name": "rocket",
+      "kind": "rocket",
+      "emoji": "🚀",
+      "key": "🚀",
+      "file": "png/rocket.png",
+      "svg": "svg/rocket.svg",
+      "source": "Lucide rocket"
+    },
+    {
+      "name": "more",
+      "kind": "more",
+      "emoji": "❓",
+      "key": "❓",
+      "file": "png/more.png",
+      "svg": "svg/more.svg",
+      "source": "Lucide circle-ellipsis"
+    },
+    {
+      "name": "close",
+      "kind": "close",
+      "emoji": "✖️",
+      "key": "✖",
+      "file": "png/close.png",
+      "svg": "svg/close.svg",
+      "source": "Lucide x"
+    },
+    {
+      "name": "danger",
+      "kind": "danger",
+      "emoji": "🗑️",
+      "key": "🗑",
+      "file": "png/danger.png",
+      "svg": "svg/danger.svg",
+      "source": "Lucide trash-2"
+    },
+    {
+      "name": "lock",
+      "kind": "lock",
+      "emoji": "🔒",
+      "key": "🔒",
+      "file": "png/lock.png",
+      "svg": "svg/lock.svg",
+      "source": "Lucide lock-keyhole"
+    },
+    {
+      "name": "unlock",
+      "kind": "unlock",
+      "emoji": "🔓",
+      "key": "🔓",
+      "file": "png/unlock.png",
+      "svg": "svg/unlock.svg",
+      "source": "Lucide lock-keyhole-open"
+    },
+    {
+      "name": "modules",
+      "kind": "modules",
+      "emoji": "🧩",
+      "key": "🧩",
+      "file": "png/modules.png",
+      "svg": "svg/modules.svg",
+      "source": "Lucide puzzle"
+    },
+    {
+      "name": "renew",
+      "kind": "renew",
+      "emoji": "🔄",
+      "key": "🔄",
+      "file": "png/renew.png",
+      "svg": "svg/renew.svg",
+      "source": "Lucide refresh-cw"
+    },
+    {
+      "name": "logout",
+      "kind": "logout",
+      "emoji": "🚪",
+      "key": "🚪",
+      "file": "png/logout.png",
+      "svg": "svg/logout.svg",
+      "source": "Lucide log-out"
+    },
+    {
+      "name": "plus",
+      "kind": "plus",
+      "emoji": "➕",
+      "key": "➕",
+      "file": "png/plus.png",
+      "svg": "svg/plus.svg",
+      "source": "Lucide plus"
+    },
+    {
+      "name": "minus",
+      "kind": "minus",
+      "emoji": "➖",
+      "key": "➖",
+      "file": "png/minus.png",
+      "svg": "svg/minus.svg",
+      "source": "Lucide minus"
+    },
+    {
+      "name": "next",
+      "kind": "next",
+      "emoji": "➡️",
+      "key": "➡",
+      "file": "png/next.png",
+      "svg": "svg/next.svg",
+      "source": "Lucide arrow-right"
+    },
+    {
+      "name": "generic",
+      "kind": "generic",
+      "emoji": "✨",
+      "key": "✨",
+      "file": "png/generic.png",
+      "svg": "svg/generic.svg",
+      "source": "ECLIPSE custom"
+    }
+  ]
+}
