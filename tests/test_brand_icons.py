@@ -210,6 +210,130 @@ class BundledPackTest(unittest.TestCase):
             self.assertIsNone(bi.apply_bundled_pack())
 
 
+class BrandToggleTest(unittest.TestCase):
+    INFO: ClassVar[dict] = {
+        "name": "eclipse_exclusive_by_test_bot",
+        "title": "ECLIPSE Signature",
+        "map": {"⚡": "1", "🔑": "2"},
+    }
+
+    def test_toggle_enables_and_disables(self):
+        from bot.services import button_icons as bi
+
+        settings = {}
+
+        def get_setting(key, default=""):
+            return settings.get(key, default)
+
+        def set_setting(key, value):
+            settings[key] = value
+
+        with mock.patch.object(bi, "bundled_pack_info", return_value=self.INFO), \
+                mock.patch("database.requests.get_setting", side_effect=get_setting), \
+                mock.patch("database.requests.set_setting", side_effect=set_setting):
+            self.assertFalse(bi.bundled_active())
+            self.assertTrue(bi.toggle_bundled_pack())
+            self.assertTrue(bi.bundled_active())
+            self.assertEqual(settings[bi.KEY_ENABLED], "1")
+            self.assertEqual(settings[bi.KEY_PACK], self.INFO["name"])
+            self.assertEqual(json.loads(settings[bi.KEY_MAP]), self.INFO["map"])
+            self.assertFalse(bi.toggle_bundled_pack())
+            self.assertFalse(bi.bundled_active())
+            self.assertEqual(settings[bi.KEY_ENABLED], "0")
+            self.assertEqual(settings[bi.KEY_PACK], self.INFO["name"])
+            self.assertTrue(bi.toggle_bundled_pack())
+            self.assertTrue(bi.bundled_active())
+
+    def test_other_pack_is_not_brand_active_and_toggles_to_brand(self):
+        from bot.services import button_icons as bi
+
+        settings = {bi.KEY_ENABLED: "1", bi.KEY_PACK: "eclipse_signature_by_test_bot"}
+        with mock.patch.object(bi, "bundled_pack_info", return_value=self.INFO), \
+                mock.patch("database.requests.get_setting", side_effect=lambda k, d="": settings.get(k, d)), \
+                mock.patch("database.requests.set_setting", side_effect=lambda k, v: settings.__setitem__(k, v)):
+            self.assertFalse(bi.bundled_active())
+            self.assertTrue(bi.toggle_bundled_pack())
+            self.assertEqual(settings[bi.KEY_PACK], self.INFO["name"])
+            self.assertTrue(bi.bundled_active())
+
+    def test_toggle_without_published_pack_returns_none(self):
+        from bot.services import button_icons as bi
+
+        with mock.patch.object(bi, "bundled_pack_info", return_value=None), \
+                mock.patch.object(bi, "set_enabled") as set_enabled:
+            self.assertIsNone(bi.toggle_bundled_pack())
+            set_enabled.assert_not_called()
+
+
+class BrandSettingsUiTest(unittest.TestCase):
+    def _brand_button(self):
+        from bot.keyboards.admin_settings import bot_settings_kb
+
+        kb = bot_settings_kb("subscription")
+        return next(b for row in kb.inline_keyboard for b in row
+                    if b.callback_data == "admin_btn_icons_brand_toggle")
+
+    def test_bot_settings_menu_has_brand_toggle(self):
+        from bot.keyboards.admin_settings import bot_settings_kb
+
+        kb = bot_settings_kb("subscription")
+        datas = [b.callback_data for row in kb.inline_keyboard for b in row]
+        self.assertIn("admin_btn_icons_brand_toggle", datas)
+        self.assertIn("admin_main_view", datas)
+
+    def test_brand_toggle_label_reflects_state(self):
+        with mock.patch("bot.services.button_icons.bundled_active", return_value=False):
+            self.assertIn("включить", self._brand_button().text)
+        with mock.patch("bot.services.button_icons.bundled_active", return_value=True):
+            self.assertIn("выключить", self._brand_button().text)
+
+
+class BrandAdminHandlerTest(unittest.IsolatedAsyncioTestCase):
+    async def test_settings_toggle_handler_rerenders(self):
+        from bot.handlers.admin import system
+
+        callback = MagicMock()
+        callback.from_user.id = 1
+        callback.answer = AsyncMock()
+        with mock.patch.object(system, "is_admin", return_value=True), \
+                mock.patch.object(system, "_render_bot_settings", AsyncMock()) as render, \
+                mock.patch("bot.services.button_icons.toggle_bundled_pack", return_value=True):
+            await system.toggle_brand_icons_from_settings(callback)
+        render.assert_awaited_once_with(callback)
+        callback.answer.assert_awaited_once()
+        self.assertIn("включены", callback.answer.call_args.args[0])
+
+    async def test_settings_toggle_alerts_when_not_published(self):
+        from bot.handlers.admin import system
+
+        callback = MagicMock()
+        callback.from_user.id = 1
+        callback.answer = AsyncMock()
+        with mock.patch.object(system, "is_admin", return_value=True), \
+                mock.patch.object(system, "_render_bot_settings", AsyncMock()) as render, \
+                mock.patch("bot.services.button_icons.toggle_bundled_pack", return_value=None):
+            await system.toggle_brand_icons_from_settings(callback)
+        render.assert_not_awaited()
+        self.assertIn("publish_brand_icons.py", callback.answer.call_args.args[0])
+        self.assertTrue(callback.answer.call_args.kwargs.get("show_alert"))
+
+    async def test_main_view_brand_button_toggles_off(self):
+        from bot.handlers.admin import main_view
+
+        callback = MagicMock()
+        callback.from_user.id = 1
+        callback.answer = AsyncMock()
+        info = {"name": "eclipse_exclusive_by_test_bot", "title": "ECLIPSE Signature",
+                "map": {"⚡": "1"}}
+        with mock.patch.object(main_view, "is_admin", return_value=True), \
+                mock.patch.object(main_view, "_show", AsyncMock()) as show, \
+                mock.patch("bot.services.button_icons.bundled_pack_info", return_value=info), \
+                mock.patch("bot.services.button_icons.toggle_bundled_pack", return_value=False):
+            await main_view.cb_icons_brand(callback)
+        show.assert_awaited_once_with(callback)
+        self.assertIn("выключены", callback.answer.call_args.args[0])
+
+
 class PublishHelperTest(unittest.TestCase):
     def test_pack_name_and_icons(self):
         from scripts import publish_brand_icons as pub

@@ -165,13 +165,8 @@ def _remember_progress_message(chat_id, message_id) -> None:
     except Exception as e:
         logger.warning(f"Не удалось запомнить сообщение об обновлении: {e}")
 
-@router.callback_query(F.data == "admin_bot_settings")
-async def show_bot_settings(callback: CallbackQuery, state: FSMContext):
-    """Shows the bot settings menu."""
-    if not is_admin(callback.from_user.id):
-        await callback.answer("⛔ Доступ запрещён", show_alert=True)
-        return
-
+async def _render_bot_settings(callback: CallbackQuery) -> None:
+    """Перерисовывает меню «Настройки бота» без ответа на callback."""
     from bot.services.vpn_api import get_bot_mode
     mode = get_bot_mode()
     if mode == 'subscription':
@@ -198,7 +193,37 @@ async def show_bot_settings(callback: CallbackQuery, state: FSMContext):
         text,
         reply_markup=bot_settings_kb(mode)
     )
+
+
+@router.callback_query(F.data == "admin_bot_settings")
+async def show_bot_settings(callback: CallbackQuery, state: FSMContext):
+    """Shows the bot settings menu."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    await _render_bot_settings(callback)
     await callback.answer()
+
+
+@router.callback_query(F.data == "admin_btn_icons_brand_toggle")
+async def toggle_brand_icons_from_settings(callback: CallbackQuery):
+    """Включает/выключает фирменные иконки ECLIPSE прямо в «Настройках бота»."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    from bot.services import button_icons as bi
+    enabled = bi.toggle_bundled_pack()
+    if enabled is None:
+        await callback.answer(
+            "Фирменный набор ещё не загружен в Telegram. На сервере один раз выполните: "
+            "python scripts/publish_brand_icons.py",
+            show_alert=True,
+        )
+        return
+    await _render_bot_settings(callback)
+    await callback.answer(
+        "✅ Иконки ECLIPSE включены" if enabled else "⚪ Иконки ECLIPSE выключены"
+    )
 
 
 async def _show_bot_mode_confirm(callback: CallbackQuery, target: str):
