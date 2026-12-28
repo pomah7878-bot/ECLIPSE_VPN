@@ -8,7 +8,7 @@ Telegram Premium у владельца набора — user_id из ADMIN_IDS):
 
 Скрипт:
   1. создаёт (или дополняет) набор пользовательских эмодзи
-     eclipse_signature_by_<username_бота> из 67 PNG-иконок;
+     eclipse_exclusive_by_<username_бота> из 67 PNG-иконок;
   2. сохраняет карту {эмодзи: custom_emoji_id} в
      bot/assets/brand_icons/pack.json — она переживает сброс настроек БД;
   3. включает иконки в настройках бота (button_icons_enabled=1).
@@ -148,7 +148,7 @@ async def publish(args) -> int:
     token = _token()
     owner_id = _owner_id(args.owner_id)
     title = str(manifest.get("title") or "ECLIPSE Signature")
-    short_name = str(manifest.get("short_name") or "eclipse_signature")
+    short_name = str(manifest.get("short_name") or "eclipse_exclusive")
 
     if args.dry_run:
         print(f"Готово к публикации: {len(icons)} иконок, «{title}»")
@@ -228,7 +228,7 @@ async def publish(args) -> int:
 def parse_args():
     parser = argparse.ArgumentParser(description="Публикация фирменных иконок ECLIPSE Signature в Telegram")
     parser.add_argument("--owner-id", type=int, help="Telegram user_id владельца набора (по умолчанию первый ADMIN_IDS)")
-    parser.add_argument("--name", help="Имя набора (по умолчанию eclipse_signature_by_<username_бота>)")
+    parser.add_argument("--name", help="Имя набора (по умолчанию eclipse_exclusive_by_<username_бота>)")
     parser.add_argument("--dry-run", action="store_true", help="Проверить файлы и настройки без обращения к Telegram и БД")
     return parser.parse_args()
 

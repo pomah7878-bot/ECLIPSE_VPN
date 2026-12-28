@@ -51,9 +51,11 @@ cd /root/eclipse-vpn   # каталог установки
 .venv/bin/python scripts/publish_brand_icons.py --owner-id 123456789
 ```
 
-Скрипт создаёт набор `eclipse_signature_by_<username_бота>`, загружает 67 PNG,
+Скрипт создаёт набор `eclipse_exclusive_by_<username_бота>`, загружает 67 PNG,
 сохраняет `bot/assets/brand_icons/pack.json` и включает иконки в настройках бота.
-Повторный запуск добавляет только недостающие иконки. Проверить без сети:
+Повторный запуск добавляет только недостающие иконки. Имя набора отличается от прежнего
+`eclipse_signature_by_…` из версии 1.691, поэтому свежий эксклюзивный арт публикуется
+отдельным набором даже там, где старая версия уже была загружена. Проверить без сети:
 
 ```bash
 .venv/bin/python scripts/publish_brand_icons.py --dry-run

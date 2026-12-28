@@ -722,7 +722,7 @@ def main() -> None:
         raise SystemExit("Эмодзи-ключи повторяются")
     manifest = {
         "title": "ECLIPSE Signature",
-        "short_name": "eclipse_signature",
+        "short_name": "eclipse_exclusive",
         "version": 2,
         "edition": "Exclusive",
         "canvas": 100,
