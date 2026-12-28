@@ -1,9 +1,12 @@
 {
   "title": "ECLIPSE Signature",
   "short_name": "eclipse_signature",
-  "version": 1,
+  "version": 2,
+  "edition": "Exclusive",
   "canvas": 100,
-  "description": "Фирменный набор золотых контурных иконок ECLIPSE для кнопок Telegram-бота.",
+  "description": "Эксклюзивный набор ECLIPSE Signature: 67 оригинальных золотых иконок, нарисованных с нуля для бота ECLIPSE Unlimited.",
+  "origin": "ECLIPSE original",
+  "license": "ECLIPSE original artwork; no third-party icon sources",
   "icons": [
     {
       "name": "back",
@@ -12,7 +15,7 @@
       "key": "⬅",
       "file": "png/back.png",
       "svg": "svg/back.svg",
-      "source": "Lucide arrow-left"
+      "source": "ECLIPSE original"
     },
     {
       "name": "home",
@@ -21,7 +24,7 @@
       "key": "🏠",
       "file": "png/home.png",
       "svg": "svg/home.svg",
-      "source": "Lucide house"
+      "source": "ECLIPSE original"
     },
     {
       "name": "keys",
@@ -30,7 +33,7 @@
       "key": "🔑",
       "file": "png/keys.png",
       "svg": "svg/keys.svg",
-      "source": "Lucide key-round"
+      "source": "ECLIPSE original"
     },
     {
       "name": "connect",
@@ -39,7 +42,7 @@
       "key": "⚡",
       "file": "png/connect.png",
       "svg": "svg/connect.svg",
-      "source": "ECLIPSE custom"
+      "source": "ECLIPSE original"
     },
     {
       "name": "buy",
@@ -48,7 +51,7 @@
       "key": "🛒",
       "file": "png/buy.png",
       "svg": "svg/buy.svg",
-      "source": "Lucide shopping-bag"
+      "source": "ECLIPSE original"
     },
     {
       "name": "pay",
@@ -57,7 +60,7 @@
       "key": "💳",
       "file": "png/pay.png",
       "svg": "svg/pay.svg",
-      "source": "Lucide credit-card"
+      "source": "ECLIPSE original"
     },
     {
       "name": "balance",
@@ -66,7 +69,7 @@
       "key": "💰",
       "file": "png/balance.png",
       "svg": "svg/balance.svg",
-      "source": "Lucide wallet"
+      "source": "ECLIPSE original"
     },
     {
       "name": "trial",
@@ -75,7 +78,7 @@
       "key": "🎁",
       "file": "png/trial.png",
       "svg": "svg/trial.svg",
-      "source": "Lucide gift"
+      "source": "ECLIPSE original"
     },
     {
       "name": "profile",
@@ -84,7 +87,7 @@
       "key": "👤",
       "file": "png/profile.png",
       "svg": "svg/profile.svg",
-      "source": "Lucide user-round"
+      "source": "ECLIPSE original"
     },
     {
       "name": "users",
@@ -93,7 +96,7 @@
       "key": "👥",
       "file": "png/users.png",
       "svg": "svg/users.svg",
-      "source": "Lucide users"
+      "source": "ECLIPSE original"
     },
     {
       "name": "support",
@@ -102,7 +105,7 @@
       "key": "🎧",
       "file": "png/support.png",
       "svg": "svg/support.svg",
-      "source": "Lucide headphones"
+      "source": "ECLIPSE original"
     },
     {
       "name": "guide",
@@ -111,7 +114,7 @@
       "key": "📖",
       "file": "png/guide.png",
       "svg": "svg/guide.svg",
-      "source": "Lucide book-open-text"
+      "source": "ECLIPSE original"
     },
     {
       "name": "ai",
@@ -120,7 +123,7 @@
       "key": "🤖",
       "file": "png/ai.png",
       "svg": "svg/ai.svg",
-      "source": "Lucide bot"
+      "source": "ECLIPSE original"
     },
     {
       "name": "settings",
@@ -129,7 +132,7 @@
       "key": "⚙",
       "file": "png/settings.png",
       "svg": "svg/settings.svg",
-      "source": "Lucide settings"
+      "source": "ECLIPSE original"
     },
     {
       "name": "devices",
@@ -138,7 +141,7 @@
       "key": "📱",
       "file": "png/devices.png",
       "svg": "svg/devices.svg",
-      "source": "Lucide smartphone"
+      "source": "ECLIPSE original"
     },
     {
       "name": "app",
@@ -147,7 +150,7 @@
       "key": "📲",
       "file": "png/app.png",
       "svg": "svg/app.svg",
-      "source": "ECLIPSE custom"
+      "source": "ECLIPSE original"
     },
     {
       "name": "site",
@@ -156,7 +159,7 @@
       "key": "🌐",
       "file": "png/site.png",
       "svg": "svg/site.svg",
-      "source": "ECLIPSE custom"
+      "source": "ECLIPSE original"
     },
     {
       "name": "news",
@@ -165,7 +168,7 @@
       "key": "📰",
       "file": "png/news.png",
       "svg": "svg/news.svg",
-      "source": "Lucide newspaper"
+      "source": "ECLIPSE original"
     },
     {
       "name": "channel",
@@ -174,7 +177,7 @@
       "key": "📡",
       "file": "png/channel.png",
       "svg": "svg/channel.svg",
-      "source": "Lucide radio-tower"
+      "source": "ECLIPSE original"
     },
     {
       "name": "broadcast",
@@ -183,7 +186,7 @@
       "key": "📣",
       "file": "png/broadcast.png",
       "svg": "svg/broadcast.svg",
-      "source": "Lucide megaphone"
+      "source": "ECLIPSE original"
     },
     {
       "name": "promo",
@@ -192,7 +195,7 @@
       "key": "🏷",
       "file": "png/promo.png",
       "svg": "svg/promo.svg",
-      "source": "Lucide tag"
+      "source": "ECLIPSE original"
     },
     {
       "name": "collab",
@@ -201,7 +204,7 @@
       "key": "🤝",
       "file": "png/collab.png",
       "svg": "svg/collab.svg",
-      "source": "Lucide handshake"
+      "source": "ECLIPSE original"
     },
     {
       "name": "game",
@@ -210,7 +213,7 @@
       "key": "🎰",
       "file": "png/game.png",
       "svg": "svg/game.svg",
-      "source": "ECLIPSE custom"
+      "source": "ECLIPSE original"
     },
     {
       "name": "palette",
@@ -219,7 +222,7 @@
       "key": "🎨",
       "file": "png/palette.png",
       "svg": "svg/palette.svg",
-      "source": "Lucide palette"
+      "source": "ECLIPSE original"
     },
     {
       "name": "license",
@@ -228,7 +231,7 @@
       "key": "🪪",
       "file": "png/license.png",
       "svg": "svg/license.svg",
-      "source": "Lucide id-card-lanyard"
+      "source": "ECLIPSE original"
     },
     {
       "name": "id",
@@ -237,7 +240,7 @@
       "key": "🆔",
       "file": "png/id.png",
       "svg": "svg/id.svg",
-      "source": "Lucide id-card"
+      "source": "ECLIPSE original"
     },
     {
       "name": "panel",
@@ -246,7 +249,7 @@
       "key": "🖥",
       "file": "png/panel.png",
       "svg": "svg/panel.svg",
-      "source": "Lucide layout-dashboard"
+      "source": "ECLIPSE original"
     },
     {
       "name": "servers",
@@ -255,7 +258,7 @@
       "key": "🌍",
       "file": "png/servers.png",
       "svg": "svg/servers.svg",
-      "source": "Lucide globe"
+      "source": "ECLIPSE original"
     },
     {
       "name": "network",
@@ -264,7 +267,7 @@
       "key": "🛰",
       "file": "png/network.png",
       "svg": "svg/network.svg",
-      "source": "Lucide satellite"
+      "source": "ECLIPSE original"
     },
     {
       "name": "link",
@@ -273,7 +276,7 @@
       "key": "🔗",
       "file": "png/link.png",
       "svg": "svg/link.svg",
-      "source": "Lucide link"
+      "source": "ECLIPSE original"
     },
     {
       "name": "shield",
@@ -282,7 +285,7 @@
       "key": "🛡",
       "file": "png/shield.png",
       "svg": "svg/shield.svg",
-      "source": "Lucide shield-check"
+      "source": "ECLIPSE original"
     },
     {
       "name": "stats",
@@ -291,7 +294,7 @@
       "key": "📊",
       "file": "png/stats.png",
       "svg": "svg/stats.svg",
-      "source": "Lucide chart-column"
+      "source": "ECLIPSE original"
     },
     {
       "name": "trend",
@@ -300,7 +303,7 @@
       "key": "📈",
       "file": "png/trend.png",
       "svg": "svg/trend.svg",
-      "source": "Lucide trending-up"
+      "source": "ECLIPSE original"
     },
     {
       "name": "mail",
@@ -309,7 +312,7 @@
       "key": "✉",
       "file": "png/mail.png",
       "svg": "svg/mail.svg",
-      "source": "Lucide mail"
+      "source": "ECLIPSE original"
     },
     {
       "name": "phone",
@@ -318,7 +321,7 @@
       "key": "📞",
       "file": "png/phone.png",
       "svg": "svg/phone.svg",
-      "source": "Lucide phone"
+      "source": "ECLIPSE original"
     },
     {
       "name": "copy",
@@ -327,7 +330,7 @@
       "key": "📋",
       "file": "png/copy.png",
       "svg": "svg/copy.svg",
-      "source": "Lucide copy"
+      "source": "ECLIPSE original"
     },
     {
       "name": "edit",
@@ -336,7 +339,7 @@
       "key": "✏",
       "file": "png/edit.png",
       "svg": "svg/edit.svg",
-      "source": "Lucide pencil-line"
+      "source": "ECLIPSE original"
     },
     {
       "name": "folder",
@@ -345,7 +348,7 @@
       "key": "📂",
       "file": "png/folder.png",
       "svg": "svg/folder.svg",
-      "source": "Lucide folder"
+      "source": "ECLIPSE original"
     },
     {
       "name": "search",
@@ -354,7 +357,7 @@
       "key": "🔍",
       "file": "png/search.png",
       "svg": "svg/search.svg",
-      "source": "Lucide search"
+      "source": "ECLIPSE original"
     },
     {
       "name": "tools",
@@ -363,7 +366,7 @@
       "key": "🛠",
       "file": "png/tools.png",
       "svg": "svg/tools.svg",
-      "source": "Lucide wrench"
+      "source": "ECLIPSE original"
     },
     {
       "name": "info",
@@ -372,7 +375,7 @@
       "key": "ℹ",
       "file": "png/info.png",
       "svg": "svg/info.svg",
-      "source": "Lucide info"
+      "source": "ECLIPSE original"
     },
     {
       "name": "eye",
@@ -381,7 +384,7 @@
       "key": "👁",
       "file": "png/eye.png",
       "svg": "svg/eye.svg",
-      "source": "Lucide eye"
+      "source": "ECLIPSE original"
     },
     {
       "name": "star",
@@ -390,7 +393,7 @@
       "key": "⭐",
       "file": "png/star.png",
       "svg": "svg/star.svg",
-      "source": "Lucide star"
+      "source": "ECLIPSE original"
     },
     {
       "name": "clock",
@@ -399,7 +402,7 @@
       "key": "⏱",
       "file": "png/clock.png",
       "svg": "svg/clock.svg",
-      "source": "Lucide clock"
+      "source": "ECLIPSE original"
     },
     {
       "name": "calendar",
@@ -408,7 +411,7 @@
       "key": "📅",
       "file": "png/calendar.png",
       "svg": "svg/calendar.svg",
-      "source": "Lucide calendar-days"
+      "source": "ECLIPSE original"
     },
     {
       "name": "hourglass",
@@ -417,7 +420,7 @@
       "key": "⏳",
       "file": "png/hourglass.png",
       "svg": "svg/hourglass.svg",
-      "source": "Lucide hourglass"
+      "source": "ECLIPSE original"
     },
     {
       "name": "crown",
@@ -426,7 +429,7 @@
       "key": "👑",
       "file": "png/crown.png",
       "svg": "svg/crown.svg",
-      "source": "Lucide crown"
+      "source": "ECLIPSE original"
     },
     {
       "name": "history",
@@ -435,7 +438,7 @@
       "key": "🧾",
       "file": "png/history.png",
       "svg": "svg/history.svg",
-      "source": "Lucide receipt-text"
+      "source": "ECLIPSE original"
     },
     {
       "name": "logs",
@@ -444,7 +447,7 @@
       "key": "📜",
       "file": "png/logs.png",
       "svg": "svg/logs.svg",
-      "source": "Lucide scroll-text"
+      "source": "ECLIPSE original"
     },
     {
       "name": "backup",
@@ -453,7 +456,7 @@
       "key": "💾",
       "file": "png/backup.png",
       "svg": "svg/backup.svg",
-      "source": "Lucide database-backup"
+      "source": "ECLIPSE original"
     },
     {
       "name": "download",
@@ -462,7 +465,7 @@
       "key": "📥",
       "file": "png/download.png",
       "svg": "svg/download.svg",
-      "source": "Lucide download"
+      "source": "ECLIPSE original"
     },
     {
       "name": "attach",
@@ -471,7 +474,7 @@
       "key": "📎",
       "file": "png/attach.png",
       "svg": "svg/attach.svg",
-      "source": "Lucide paperclip"
+      "source": "ECLIPSE original"
     },
     {
       "name": "chat",
@@ -480,7 +483,7 @@
       "key": "💬",
       "file": "png/chat.png",
       "svg": "svg/chat.svg",
-      "source": "Lucide message-circle"
+      "source": "ECLIPSE original"
     },
     {
       "name": "ticket",
@@ -489,7 +492,7 @@
       "key": "🎫",
       "file": "png/ticket.png",
       "svg": "svg/ticket.svg",
-      "source": "Lucide ticket"
+      "source": "ECLIPSE original"
     },
     {
       "name": "rocket",
@@ -498,7 +501,7 @@
       "key": "🚀",
       "file": "png/rocket.png",
       "svg": "svg/rocket.svg",
-      "source": "Lucide rocket"
+      "source": "ECLIPSE original"
     },
     {
       "name": "more",
@@ -507,7 +510,7 @@
       "key": "❓",
       "file": "png/more.png",
       "svg": "svg/more.svg",
-      "source": "Lucide circle-ellipsis"
+      "source": "ECLIPSE original"
     },
     {
       "name": "close",
@@ -516,7 +519,7 @@
       "key": "✖",
       "file": "png/close.png",
       "svg": "svg/close.svg",
-      "source": "Lucide x"
+      "source": "ECLIPSE original"
     },
     {
       "name": "danger",
@@ -525,7 +528,7 @@
       "key": "🗑",
       "file": "png/danger.png",
       "svg": "svg/danger.svg",
-      "source": "Lucide trash-2"
+      "source": "ECLIPSE original"
     },
     {
       "name": "lock",
@@ -534,7 +537,7 @@
       "key": "🔒",
       "file": "png/lock.png",
       "svg": "svg/lock.svg",
-      "source": "Lucide lock-keyhole"
+      "source": "ECLIPSE original"
     },
     {
       "name": "unlock",
@@ -543,7 +546,7 @@
       "key": "🔓",
       "file": "png/unlock.png",
       "svg": "svg/unlock.svg",
-      "source": "Lucide lock-keyhole-open"
+      "source": "ECLIPSE original"
     },
     {
       "name": "modules",
@@ -552,7 +555,7 @@
       "key": "🧩",
       "file": "png/modules.png",
       "svg": "svg/modules.svg",
-      "source": "Lucide puzzle"
+      "source": "ECLIPSE original"
     },
     {
       "name": "renew",
@@ -561,7 +564,7 @@
       "key": "🔄",
       "file": "png/renew.png",
       "svg": "svg/renew.svg",
-      "source": "Lucide refresh-cw"
+      "source": "ECLIPSE original"
     },
     {
       "name": "logout",
@@ -570,7 +573,7 @@
       "key": "🚪",
       "file": "png/logout.png",
       "svg": "svg/logout.svg",
-      "source": "Lucide log-out"
+      "source": "ECLIPSE original"
     },
     {
       "name": "plus",
@@ -579,7 +582,7 @@
       "key": "➕",
       "file": "png/plus.png",
       "svg": "svg/plus.svg",
-      "source": "Lucide plus"
+      "source": "ECLIPSE original"
     },
     {
       "name": "minus",
@@ -588,7 +591,7 @@
       "key": "➖",
       "file": "png/minus.png",
       "svg": "svg/minus.svg",
-      "source": "Lucide minus"
+      "source": "ECLIPSE original"
     },
     {
       "name": "next",
@@ -597,7 +600,7 @@
       "key": "➡",
       "file": "png/next.png",
       "svg": "svg/next.svg",
-      "source": "Lucide arrow-right"
+      "source": "ECLIPSE original"
     },
     {
       "name": "generic",
@@ -606,7 +609,7 @@
       "key": "✨",
       "file": "png/generic.png",
       "svg": "svg/generic.svg",
-      "source": "ECLIPSE custom"
+      "source": "ECLIPSE original"
     }
   ]
 }

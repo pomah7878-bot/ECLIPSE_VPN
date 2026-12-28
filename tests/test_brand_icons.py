@@ -29,6 +29,10 @@ class BrandIconAssetsTest(unittest.TestCase):
     def test_manifest_is_consistent(self):
         icons = MANIFEST["icons"]
         self.assertGreaterEqual(len(icons), 60)
+        self.assertEqual(MANIFEST["title"], "ECLIPSE Signature")
+        self.assertEqual(MANIFEST["edition"], "Exclusive")
+        self.assertEqual(MANIFEST["origin"], "ECLIPSE original")
+        self.assertGreaterEqual(MANIFEST["version"], 2)
         names = [i["name"] for i in icons]
         keys = [i["key"] for i in icons]
         self.assertEqual(len(names), len(set(names)), "имена иконок повторяются")
@@ -38,6 +42,19 @@ class BrandIconAssetsTest(unittest.TestCase):
             self.assertEqual(icon["key"], icon["emoji"].replace("\ufe0f", ""), icon["name"])
             self.assertTrue(icon["file"].startswith("png/"), icon["name"])
             self.assertTrue(icon["svg"].startswith("svg/"), icon["name"])
+            self.assertEqual(icon["source"], "ECLIPSE original", icon["name"])
+
+    def test_all_icons_are_original_artwork(self):
+        """67 иконок — только оригинальный арт ECLIPSE, без Lucide и других наборов."""
+        self.assertFalse((ASSETS / "LICENSE-lucide.txt").exists())
+        for icon in MANIFEST["icons"]:
+            svg = (ASSETS / icon["svg"]).read_text(encoding="utf-8")
+            self.assertIn("ECLIPSE original artwork", svg, icon["name"])
+            self.assertNotIn("lucide", svg.lower(), icon["name"])
+            self.assertIn("eclipseGold", svg, icon["name"])
+        readme = (ASSETS / "README.md").read_text(encoding="utf-8")
+        self.assertIn("нарисованы с нуля для ECLIPSE", readme)
+        self.assertNotIn("Lucide", readme)
 
     def test_png_files_are_ready_for_telegram(self):
         for icon in MANIFEST["icons"]:
@@ -85,10 +102,20 @@ class BrandIconAssetsTest(unittest.TestCase):
         self.assertIn("stroke=\"#3B260D\"", svg)
 
     def test_menu_preview_exists(self):
-        for name in ("preview.png", "preview_menu.png", "README.md", "LICENSE-lucide.txt"):
+        for name in ("preview.png", "preview_menu.png", "README.md", "manifest.json"):
             path = ASSETS / name
             self.assertTrue(path.exists(), name)
             self.assertGreater(path.stat().st_size, 100, name)
+
+    def test_generator_matches_committed_svgs(self):
+        from scripts import make_brand_icons as make
+
+        self.assertEqual([n for n, _, _ in make.CATALOG], [i["name"] for i in MANIFEST["icons"]])
+        for name, emoji, _kind in make.CATALOG:
+            self.assertNotIn("lucide", make.ART[name].lower(), name)
+            expected = make.build_svg(make.ART[name])
+            actual = (ASSETS / "svg" / f"{name}.svg").read_text(encoding="utf-8")
+            self.assertEqual(actual.replace("\r\n", "\n"), expected.replace("\r\n", "\n"), name)
 
 
 class BrandVocabularyTest(unittest.TestCase):

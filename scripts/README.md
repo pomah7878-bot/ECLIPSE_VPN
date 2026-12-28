@@ -106,6 +106,7 @@ python3 scripts/find_duplicate_users.py dump.sql.gz --out dup.csv --json dup.jso
 
 ## Остальное
 
+- `make_brand_icons.py` — исходник эксклюзивного набора ECLIPSE Signature: оригинальная геометрия всех 67 иконок, сборка `svg/*.svg` и `manifest.json`.
 - `build_brand_icons.py` — сборка PNG/превью фирменных иконок ECLIPSE Signature из SVG (нужны Pillow и Chrome/Chromium/Edge).
 - `publish_brand_icons.py` — публикация набора из 67 иконок в Telegram (`eclipse_signature_by_<бот>`), сохранение карты в `bot/assets/brand_icons/pack.json` и включение иконок; повторный запуск дозагружает недостающие. Подробности — в `bot/assets/brand_icons/README.md`.
 - `check_release.sh` — проверка перед релизом, что в коммит не попало личное.
