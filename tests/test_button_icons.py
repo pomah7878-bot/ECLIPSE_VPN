@@ -153,6 +153,7 @@ class MiddlewareTest(unittest.IsolatedAsyncioTestCase):
     async def _run(self, markup, make_request, cabinet=False, icons_active=True, icons_visible=True):
         method = FakeMethod(markup)
         with mock.patch.object(bi, "active", return_value=icons_active), \
+                mock.patch.object(bi, "is_enabled", return_value=icons_active), \
                 mock.patch.object(bi, "icon_map", return_value=MAP), \
                 mock.patch.object(bi, "custom_icons_visible", return_value=icons_visible), \
                 mock.patch("bot.services.client_cabinet.enabled", return_value=cabinet):
