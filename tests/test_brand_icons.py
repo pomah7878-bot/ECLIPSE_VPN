@@ -290,19 +290,19 @@ class PublishFlowTest(unittest.IsolatedAsyncioTestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(await pub.publish(args), 0)
 
-        self.assertEqual(fake.created["name"], "eclipse_signature_by_test_bot")
+        self.assertEqual(fake.created["name"], "eclipse_exclusive_by_test_bot")
         self.assertEqual(fake.created["user_id"], 123)
         self.assertEqual(fake.created["sticker_type"], "custom_emoji")
         self.assertFalse(fake.created["needs_repainting"])
         self.assertEqual(fake.created["sticker_format"], "static")
         self.assertEqual(len(fake.stickers), len(MANIFEST["icons"]))
         name, title, mapping = save_bundle.call_args.args[:3]
-        self.assertEqual(name, "eclipse_signature_by_test_bot")
+        self.assertEqual(name, "eclipse_exclusive_by_test_bot")
         self.assertEqual(title, "ECLIPSE Signature")
         self.assertEqual(set(mapping), {i["key"] for i in MANIFEST["icons"]})
         values = {call.args[0]: call.args[1] for call in set_setting.call_args_list}
         self.assertEqual(values[bi.KEY_ENABLED], "1")
-        self.assertEqual(values[bi.KEY_PACK], "eclipse_signature_by_test_bot")
+        self.assertEqual(values[bi.KEY_PACK], "eclipse_exclusive_by_test_bot")
         fake.session.close.assert_awaited_once()
 
 
