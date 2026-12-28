@@ -53,8 +53,12 @@ def _text(view: str) -> str:
     from bot.services import button_icons as bi
     ic = '🟢 включены' if bi.is_enabled() else '⚪ выключены'
     pk = f"<code>{bi.pack_name()}</code> ({len(bi.icon_map())} иконок)" if bi.icon_map() else 'не выбран'
-    brand_pack = ('готова — можно подключить' if bi.bundled_ready()
-                  else 'ещё не опубликована (скрипт publish_brand_icons.py)')
+    if bi.bundled_active():
+        brand_pack = '🟢 включён'
+    elif bi.bundled_ready():
+        brand_pack = '⚪ выключен — можно включить'
+    else:
+        brand_pack = '⚪ ещё не опубликован (скрипт publish_brand_icons.py)'
     return (
         "🏠 <b>Вид главной страницы</b>\n\n"
         f"Сейчас: <b>{VIEW_LABELS.get(view, view)}</b>\n\n"
@@ -107,7 +111,11 @@ def _kb(view: str) -> InlineKeyboardMarkup:
         )],
         [InlineKeyboardButton(text='📦 Набор иконок', callback_data='admin_btn_icons_pack'),
          InlineKeyboardButton(text='👁 Проверить', callback_data='admin_btn_icons_preview')],
-        [InlineKeyboardButton(text='✨ Фирменный набор ECLIPSE', callback_data='admin_btn_icons_brand')],
+        [InlineKeyboardButton(
+            text=('🟢 Фирменный набор ECLIPSE — выключить' if bi.bundled_active()
+                  else '✨ Фирменный набор ECLIPSE — включить'),
+            callback_data='admin_btn_icons_brand',
+        )],
         [back_button('admin_bot_settings'), home_button()],
     ])
 
@@ -226,12 +234,12 @@ async def cb_icons_preview(callback: CallbackQuery):
 
 @router.callback_query(F.data == 'admin_btn_icons_brand')
 async def cb_icons_brand(callback: CallbackQuery):
-    """Подключает уже опубликованный фирменный набор ECLIPSE Signature."""
+    """Включает/выключает уже опубликованный фирменный набор ECLIPSE Signature."""
     if not is_admin(callback.from_user.id):
         await callback.answer('⛔ Доступ запрещён', show_alert=True)
         return
     from bot.services import button_icons as bi
-    info = bi.apply_bundled_pack()
+    info = bi.bundled_pack_info()
     if not info:
         await callback.answer(
             'Фирменный набор ещё не загружен в Telegram. На сервере один раз выполните: '
@@ -239,8 +247,19 @@ async def cb_icons_brand(callback: CallbackQuery):
             show_alert=True,
         )
         return
+    enabled = bi.toggle_bundled_pack()
+    if enabled is None:
+        await callback.answer(
+            'Фирменный набор ещё не загружен в Telegram. На сервере один раз выполните: '
+            'python scripts/publish_brand_icons.py',
+            show_alert=True,
+        )
+        return
     await _show(callback)
-    await callback.answer(f"✅ Включён набор ECLIPSE Signature: {len(info['map'])} иконок")
+    await callback.answer(
+        f"✅ Включён набор ECLIPSE Signature: {len(info['map'])} иконок"
+        if enabled else '⚪ Иконки ECLIPSE выключены'
+    )
 
 
 @router.callback_query(F.data == 'admin_btn_icons_pack')

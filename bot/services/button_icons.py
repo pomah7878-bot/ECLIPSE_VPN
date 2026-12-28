@@ -231,6 +231,29 @@ def apply_bundled_pack() -> Optional[Dict[str, object]]:
     return info
 
 
+def bundled_active() -> bool:
+    """Фирменный набор ECLIPSE сейчас выбран и иконки включены."""
+    info = bundled_pack_info()
+    return bool(info and is_enabled() and pack_name() == str(info["name"]))
+
+
+def toggle_bundled_pack() -> Optional[bool]:
+    """Включает/выключает фирменный набор ECLIPSE.
+
+    True — набор включён, False — выключен, None — набор ещё не опубликован
+    в Telegram (pack.json отсутствует). Выключение не стирает выбранный набор:
+    повторное включение применит его снова.
+    """
+    info = bundled_pack_info()
+    if not info:
+        return None
+    if is_enabled() and pack_name() == str(info["name"]):
+        set_enabled(False)
+        return False
+    apply_bundled_pack()
+    return True
+
+
 def save_bundled_pack(name: str, title: str, mapping: Dict[str, str], published_at: str = "") -> Path:
     """Запоминает опубликованный набор рядом с иконками (переживает сброс настроек БД)."""
     BUNDLE_DIR.mkdir(parents=True, exist_ok=True)

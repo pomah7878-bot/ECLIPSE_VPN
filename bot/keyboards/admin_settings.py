@@ -32,6 +32,12 @@ def bot_settings_kb(current_mode: str = 'subscription') -> InlineKeyboardMarkup:
         _gate = 'вкл' if is_channel_gate_enabled() else 'выкл'
     except Exception:
         _w, _gate = 40, 'выкл'
+    try:
+        from bot.services import button_icons as bi
+        _brand_text = ('🟢 Иконки ECLIPSE — выключить' if bi.bundled_active()
+                       else '✨ Иконки ECLIPSE — включить')
+    except Exception:
+        _brand_text = '✨ Иконки ECLIPSE — включить'
     # По две кнопки в ряд; подписи короткие, но с текущим значением
     builder.row(
         InlineKeyboardButton(text='🔄 Обновления', callback_data='admin_update_bot'),
@@ -49,6 +55,9 @@ def bot_settings_kb(current_mode: str = 'subscription') -> InlineKeyboardMarkup:
     builder.row(
         InlineKeyboardButton(text=f'🔒 Канал: {_gate}', callback_data='admin_channel_gate'),
         InlineKeyboardButton(text=f"📏 Меню: {_w if _w else 'выкл'}", callback_data='admin_menu_width'),
+    )
+    builder.row(
+        InlineKeyboardButton(text=_brand_text, callback_data='admin_btn_icons_brand_toggle'),
     )
     builder.row(
         InlineKeyboardButton(text='📥 Логи', callback_data='admin_logs_menu'),
