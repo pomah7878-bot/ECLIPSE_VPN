@@ -150,10 +150,11 @@ class MiddlewareTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         mw.reset_state()
 
-    async def _run(self, markup, make_request, cabinet=False, icons_active=True):
+    async def _run(self, markup, make_request, cabinet=False, icons_active=True, icons_visible=True):
         method = FakeMethod(markup)
         with mock.patch.object(bi, "active", return_value=icons_active), \
                 mock.patch.object(bi, "icon_map", return_value=MAP), \
+                mock.patch.object(bi, "custom_icons_visible", return_value=icons_visible), \
                 mock.patch("bot.services.client_cabinet.enabled", return_value=cabinet):
             return await mw.ButtonColorsMiddleware()(make_request, bot=None, method=method)
 
@@ -218,6 +219,42 @@ class MiddlewareTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, "sent-fallback")
         self.assertEqual(len(calls), 2)
         self.assertIsNone(calls[1].inline_keyboard[0][0].icon_custom_emoji_id)
+
+    async def test_without_premium_keeps_brand_emoji(self):
+        """Без Telegram Premium кастомные иконки не показываются — остаётся обычный эмодзи."""
+        seen = {}
+
+        async def make_request(bot, method):
+            seen["markup"] = method.reply_markup
+            return "sent"
+
+        markup = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="Мои ключи", callback_data="keys"),
+            InlineKeyboardButton(text="Подключиться", callback_data="connect"),
+        ]])
+        await self._run(markup, make_request, cabinet=False, icons_visible=False)
+        keys, connect = seen["markup"].inline_keyboard[0]
+        self.assertEqual(keys.text, "🔑 Мои ключи")
+        self.assertEqual(connect.text, "⚡ Подключиться")
+        self.assertIsNone(keys.icon_custom_emoji_id)
+        self.assertIsNone(connect.icon_custom_emoji_id)
+
+    async def test_without_premium_colors_keep_emoji(self):
+        """С цветными кнопками (новый вид) без Premium тоже остаются фирменные эмодзи."""
+        seen = {}
+
+        async def make_request(bot, method):
+            seen["markup"] = method.reply_markup
+            return "sent"
+
+        markup = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="Пополнить", callback_data="topup"),
+        ]])
+        await self._run(markup, make_request, cabinet=True, icons_visible=False)
+        button = seen["markup"].inline_keyboard[0][0]
+        self.assertEqual(button.text, "💳 Пополнить")
+        self.assertIsNone(button.icon_custom_emoji_id)
+        self.assertEqual(button.style, "success")
 
     async def test_icons_pause_after_three_rejections(self):
         async def rejecting(bot, method):

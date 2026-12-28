@@ -213,6 +213,13 @@ check(
     and os.path.exists("scripts/make_brand_icons.py")
     and not os.path.exists("bot/assets/brand_icons/LICENSE-lucide.txt"),
 )
+check(
+    "кнопки без Telegram Premium откатываются на фирменные эмодзи",
+    "def custom_icons_visible" in text("bot/services/button_icons.py")
+    and "OwnerPremiumMiddleware" in text("main.py")
+    and "custom_icons_visible" in text("bot/middlewares/button_colors.py")
+    and "custom_icons_visible" in text("bot/services/menu_style.py"),
+)
 
 # ── Приватность и нагрузка ────────────────────────────────────────────────
 check(

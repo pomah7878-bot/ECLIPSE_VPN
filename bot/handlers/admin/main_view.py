@@ -52,6 +52,8 @@ def _text(view: str) -> str:
     wa = '🟢 включён' if _webapp_on() else '⚪ выключен'
     from bot.services import button_icons as bi
     ic = '🟢 включены' if bi.is_enabled() else '⚪ выключены'
+    if bi.is_enabled() and not bi.custom_icons_visible():
+        ic += ' (пока обычные фирменные эмодзи — Telegram не показывает кастомные иконки без Premium)'
     pk = f"<code>{bi.pack_name()}</code> ({len(bi.icon_map())} иконок)" if bi.icon_map() else 'не выбран'
     if bi.bundled_active():
         brand_pack = '🟢 включён'
@@ -79,8 +81,9 @@ def _text(view: str) -> str:
         f"• набор: {pk}\n"
         f"• фирменный набор ECLIPSE Signature: {brand_pack}\n"
         "• вместо обычного эмодзи в начале кнопки показывается иконка из набора (часто анимированная)\n"
-        "• нужен набор пользовательских эмодзи (t.me/addemoji/…); у владельца бота должен быть Telegram Premium, "
-        "иначе Telegram иконки не покажет, и бот сам вернёт обычные кнопки\n\n"
+        "• нужен набор пользовательских эмодзи (t.me/addemoji/…) и Telegram Premium у владельца бота "
+        "(либо купленный юзернейм на Fragment); без Premium бот сам показывает обычные фирменные "
+        "эмодзи ⚡🔑🛒… и не оставляет кнопки пустыми\n\n"
         "<i>Текст и кнопки каждого вида сохраняются: переключайтесь в любой момент, "
         "ничего не потеряется. Картинка (баннер) общая для обоих видов.</i>"
     )
@@ -223,10 +226,16 @@ async def cb_icons_preview(callback: CallbackQuery):
             row = []
     if row:
         rows.append(row)
+    mode_note = (
+        'Кастомные иконки доступны — Telegram их покажет.'
+        if bi.custom_icons_visible()
+        else 'Кастомные иконки сейчас недоступны (нужен Telegram Premium у владельца бота '
+             'или купленный юзернейм на Fragment) — кнопки показываются с обычными '
+             'фирменными эмодзи ⚡🔑🛒….'
+    )
     await callback.message.answer(
         '👁 <b>Предпросмотр иконок</b>\n\n'
-        'Так кнопки выглядят с выбранным набором. Если вместо иконок обычные эмодзи — '
-        'Telegram не принимает набор: нужен Telegram Premium у владельца бота или другой набор.',
+        'Так кнопки выглядят с выбранным набором. ' + mode_note,
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
     await callback.answer()
@@ -247,7 +256,7 @@ async def cb_icons_brand(callback: CallbackQuery):
             show_alert=True,
         )
         return
-    enabled = bi.toggle_bundled_pack()
+    enabled = bi.toggle_bundled_pack(premium=bool(getattr(callback.from_user, "is_premium", False)))
     if enabled is None:
         await callback.answer(
             'Фирменный набор ещё не загружен в Telegram. На сервере один раз выполните: '
@@ -256,10 +265,14 @@ async def cb_icons_brand(callback: CallbackQuery):
         )
         return
     await _show(callback)
-    await callback.answer(
-        f"✅ Включён набор ECLIPSE Signature: {len(info['map'])} иконок"
-        if enabled else '⚪ Иконки ECLIPSE выключены'
-    )
+    if not enabled:
+        answer = '⚪ Иконки ECLIPSE выключены'
+    elif bi.custom_icons_visible():
+        answer = f"✅ Включён набор ECLIPSE Signature: {len(info['map'])} иконок"
+    else:
+        answer = ("✨ Набор ECLIPSE Signature включён — без Telegram Premium кнопки "
+                  "получают обычные фирменные эмодзи")
+    await callback.answer(answer)
 
 
 @router.callback_query(F.data == 'admin_btn_icons_pack')

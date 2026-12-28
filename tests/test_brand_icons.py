@@ -265,6 +265,108 @@ class BrandToggleTest(unittest.TestCase):
             set_enabled.assert_not_called()
 
 
+class PremiumVisibilityTest(unittest.TestCase):
+    INFO: ClassVar[dict] = {
+        "name": "eclipse_exclusive_by_test_bot",
+        "title": "ECLIPSE Signature",
+        "map": {"⚡": "1", "🔑": "2", "💳": "3"},
+    }
+
+    def test_default_falls_back_to_emoji(self):
+        """Пока статус не подтверждён (или Premium нет) — кастомные иконки не показываем."""
+        settings: dict = {}
+        with mock.patch("database.requests.get_setting",
+                        side_effect=lambda k, d="": settings.get(k, d)):
+            self.assertFalse(bi.custom_icons_visible())
+            settings[bi.KEY_PREMIUM] = "1"
+            self.assertTrue(bi.custom_icons_visible())
+            settings[bi.KEY_PREMIUM] = "0"
+            self.assertFalse(bi.custom_icons_visible())
+            settings[bi.KEY_EXTRA_USERNAME] = "1"
+            self.assertTrue(bi.custom_icons_visible())
+
+    def test_toggle_records_premium(self):
+        settings: dict = {bi.KEY_OWNER_ID: "1"}
+        with mock.patch.object(bi, "bundled_pack_info", return_value=self.INFO), \
+                mock.patch("database.requests.get_setting",
+                           side_effect=lambda k, d="": settings.get(k, d)), \
+                mock.patch("database.requests.set_setting",
+                           side_effect=lambda k, v: settings.__setitem__(k, v)):
+            self.assertTrue(bi.toggle_bundled_pack(premium=False))
+            self.assertEqual(settings[bi.KEY_ENABLED], "1")
+            self.assertEqual(settings[bi.KEY_PREMIUM], "0")
+            self.assertFalse(bi.custom_icons_visible())
+            self.assertFalse(bi.toggle_bundled_pack(premium=False))
+            self.assertTrue(bi.toggle_bundled_pack(premium=True))
+            self.assertEqual(settings[bi.KEY_PREMIUM], "1")
+            self.assertTrue(bi.custom_icons_visible())
+
+    def test_colorize_falls_back_to_brand_emoji_without_premium(self):
+        from aiogram.types import InlineKeyboardButton as B
+        from aiogram.types import InlineKeyboardMarkup as M
+
+        from bot.services import menu_style
+
+        markup = M(inline_keyboard=[[
+            B(text="Подключиться", callback_data="connect"),
+            B(text="Пополнить", callback_data="topup"),
+        ]])
+        settings = {
+            bi.KEY_ENABLED: "1",
+            bi.KEY_MAP: json.dumps({"⚡": "1", "💳": "3"}, ensure_ascii=False),
+            bi.KEY_PREMIUM: "0",
+        }
+        with mock.patch("database.requests.get_setting",
+                        side_effect=lambda k, d="": settings.get(k, d)):
+            result = menu_style.colorize(markup)
+        connect, topup = result.inline_keyboard[0]
+        self.assertEqual(connect.text, "⚡ Подключиться")
+        self.assertEqual(topup.text, "💳 Пополнить")
+        self.assertIsNone(connect.icon_custom_emoji_id)
+        self.assertIsNone(topup.icon_custom_emoji_id)
+        self.assertEqual(connect.style, "primary")
+        self.assertEqual(topup.style, "success")
+        settings[bi.KEY_PREMIUM] = "1"
+        with mock.patch("database.requests.get_setting",
+                        side_effect=lambda k, d="": settings.get(k, d)):
+            result = menu_style.colorize(markup)
+        connect, topup = result.inline_keyboard[0]
+        self.assertEqual(connect.text, "Подключиться")
+        self.assertEqual(connect.icon_custom_emoji_id, "1")
+        self.assertEqual(topup.icon_custom_emoji_id, "3")
+
+
+class OwnerPremiumMiddlewareTest(unittest.IsolatedAsyncioTestCase):
+    async def test_owner_premium_is_remembered_from_update(self):
+        from bot.middlewares.owner_premium import OwnerPremiumMiddleware
+
+        settings: dict = {bi.KEY_OWNER_ID: "1"}
+        handler = AsyncMock(return_value="ok")
+        user = SimpleNamespace(id=1, is_premium=True)
+        with mock.patch("database.requests.get_setting",
+                        side_effect=lambda k, d="": settings.get(k, d)), \
+                mock.patch("database.requests.set_setting",
+                           side_effect=lambda k, v: settings.__setitem__(k, v)):
+            result = await OwnerPremiumMiddleware()(handler, object(), {"event_from_user": user})
+            self.assertTrue(bi.custom_icons_visible())
+        self.assertEqual(result, "ok")
+        self.assertEqual(settings[bi.KEY_PREMIUM], "1")
+        handler.assert_awaited_once()
+
+    async def test_non_owner_is_ignored(self):
+        from bot.middlewares.owner_premium import OwnerPremiumMiddleware
+
+        settings: dict = {bi.KEY_OWNER_ID: "1"}
+        handler = AsyncMock(return_value="ok")
+        user = SimpleNamespace(id=2, is_premium=True)
+        with mock.patch("database.requests.get_setting",
+                        side_effect=lambda k, d="": settings.get(k, d)), \
+                mock.patch("database.requests.set_setting",
+                           side_effect=lambda k, v: settings.__setitem__(k, v)):
+            await OwnerPremiumMiddleware()(handler, object(), {"event_from_user": user})
+        self.assertNotIn(bi.KEY_PREMIUM, settings)
+
+
 class BrandSettingsUiTest(unittest.TestCase):
     def _brand_button(self):
         from bot.keyboards.admin_settings import bot_settings_kb
@@ -294,14 +396,33 @@ class BrandAdminHandlerTest(unittest.IsolatedAsyncioTestCase):
 
         callback = MagicMock()
         callback.from_user.id = 1
+        callback.from_user.is_premium = False
         callback.answer = AsyncMock()
         with mock.patch.object(system, "is_admin", return_value=True), \
                 mock.patch.object(system, "_render_bot_settings", AsyncMock()) as render, \
-                mock.patch("bot.services.button_icons.toggle_bundled_pack", return_value=True):
+                mock.patch("bot.services.button_icons.toggle_bundled_pack", return_value=True) as toggle, \
+                mock.patch("bot.services.button_icons.custom_icons_visible", return_value=False):
             await system.toggle_brand_icons_from_settings(callback)
         render.assert_awaited_once_with(callback)
         callback.answer.assert_awaited_once()
         self.assertIn("включены", callback.answer.call_args.args[0])
+        self.assertIn("эмодзи", callback.answer.call_args.args[0])
+        self.assertEqual(toggle.call_args.kwargs.get("premium"), False)
+
+    async def test_settings_toggle_reports_custom_icons_when_premium(self):
+        from bot.handlers.admin import system
+
+        callback = MagicMock()
+        callback.from_user.id = 1
+        callback.from_user.is_premium = True
+        callback.answer = AsyncMock()
+        with mock.patch.object(system, "is_admin", return_value=True), \
+                mock.patch.object(system, "_render_bot_settings", AsyncMock()), \
+                mock.patch("bot.services.button_icons.toggle_bundled_pack", return_value=True) as toggle, \
+                mock.patch("bot.services.button_icons.custom_icons_visible", return_value=True):
+            await system.toggle_brand_icons_from_settings(callback)
+        callback.answer.assert_awaited_once_with("✅ Иконки ECLIPSE включены")
+        self.assertEqual(toggle.call_args.kwargs.get("premium"), True)
 
     async def test_settings_toggle_alerts_when_not_published(self):
         from bot.handlers.admin import system
