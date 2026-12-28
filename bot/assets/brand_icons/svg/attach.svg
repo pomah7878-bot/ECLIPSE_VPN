@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 24 24">
+  <!-- ECLIPSE original artwork: drawn from scratch for the ECLIPSE project -->
   <defs>
     <linearGradient id="eclipseGold" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#FFF4CC"/>
@@ -11,10 +12,10 @@
       <stop offset="1" stop-color="#F1C567"/>
     </linearGradient>
   </defs>
-  <g fill="none" stroke="#3B260D" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.9">
-    <path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551" />
+  <g fill="none" stroke="#3B260D" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.92">
+    <path d="M7.6 4.4h9.2a5 5 0 0 1 5 5v5.2a5 5 0 0 1-5 5H6.2a4 4 0 0 1 0-8h11a2.6 2.6 0 0 1 0 5.2H8.4"/>
   </g>
   <g fill="none" stroke="url(#eclipseGold)" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-    <path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551" />
+    <path d="M7.6 4.4h9.2a5 5 0 0 1 5 5v5.2a5 5 0 0 1-5 5H6.2a4 4 0 0 1 0-8h11a2.6 2.6 0 0 1 0 5.2H8.4"/>
   </g>
 </svg>

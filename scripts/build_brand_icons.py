@@ -248,11 +248,11 @@ def build_contact_sheet(manifest: dict) -> None:
     _spaced(draw, (margin_x + 60, 36), "ECLIPSE", font(31, bold=True), CHAMPAGNE, 6)
     _spaced(draw, (margin_x + 63, 74), "SIGNATURE ICONS", font(12, bold=True), GOLD_DIM, 3)
 
-    title = "Фирменные иконки для меню бота"
+    title = "Эксклюзивные иконки ECLIPSE"
     f_title = font(24)
     tw = draw.textlength(title, font=f_title)
     draw.text((W - margin_x - tw, 46), title, font=f_title, fill=WHITE)
-    sub = f"{len(icons)} иконок · золотой контур · 100 × 100 px"
+    sub = f"{len(icons)} оригинальных иконок · золотой контур · 100 × 100 px"
     f_sub = font(13)
     draw.text((W - margin_x - draw.textlength(sub, font=f_sub), 82), sub, font=f_sub, fill=MUTED)
     draw.line((margin_x, 112, W - margin_x, 112), fill=(*BORDER, 255), width=1)
@@ -316,8 +316,8 @@ def build_menu_preview(manifest: dict) -> None:
 
     # Шапка превью.
     draw.text((64, 40), "ECLIPSE Unlimited", font=font(25, bold=True), fill=WHITE)
-    draw.text((64, 78), "Превью меню с фирменными иконками", font=font(15), fill=MUTED)
-    badge = "SIGNATURE"
+    draw.text((64, 78), "Превью меню с эксклюзивными иконками", font=font(15), fill=MUTED)
+    badge = "EXCLUSIVE"
     fb = font(12, bold=True)
     bw = draw.textlength(badge, font=fb)
     bx = W - 64 - bw - 30

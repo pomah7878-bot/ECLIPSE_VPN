@@ -204,6 +204,13 @@ check(
     and "admin_btn_icons_brand" in text("bot/handlers/admin/main_view.py")
     and "apply_bundled_pack" in text("bot/services/button_icons.py"),
 )
+check(
+    "иконки ECLIPSE оригинальные (без сторонних наборов)",
+    "ECLIPSE original" in text("bot/assets/brand_icons/manifest.json")
+    and "ECLIPSE original artwork" in text("bot/assets/brand_icons/svg/connect.svg")
+    and os.path.exists("scripts/make_brand_icons.py")
+    and not os.path.exists("bot/assets/brand_icons/LICENSE-lucide.txt"),
+)
 
 # ── Приватность и нагрузка ────────────────────────────────────────────────
 check(

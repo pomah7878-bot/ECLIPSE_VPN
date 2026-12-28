@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 24 24">
+  <!-- ECLIPSE original artwork: drawn from scratch for the ECLIPSE project -->
   <defs>
     <linearGradient id="eclipseGold" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#FFF4CC"/>
@@ -11,18 +12,24 @@
       <stop offset="1" stop-color="#F1C567"/>
     </linearGradient>
   </defs>
-  <g fill="none" stroke="#3B260D" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.9">
-    <circle cx="12" cy="12" r="8.4" />
-      <circle cx="12" cy="12" r="2.1" />
-      <path d="M12 6.7v2.3M12 15v2.3M6.7 12h2.3M15 12h2.3" />
-      <path d="m8.3 8.3 1.6 1.6M14.1 14.1l1.6 1.6M15.7 8.3l-1.6 1.6M9.9 14.1l-1.6 1.6" />
-      <circle cx="17" cy="8.3" r="1.05" fill="url(#eclipseGoldHot)" stroke="none" />
+  <g fill="none" stroke="#3B260D" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.92">
+    <rect x="4.6" y="4.8" width="14.8" height="15.4" rx="2.8"/>
+    <path d="M19.6 8.2V5.2"/>
+    <circle cx="19.8" cy="4.2" r="1.05" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
+    <rect x="7.2" y="8" width="9.6" height="6.4" rx="1.4"/>
+    <circle cx="9.7" cy="11.2" r="0.85" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
+    <circle cx="12" cy="11.2" r="0.85" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
+    <circle cx="14.3" cy="11.2" r="0.85" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
+    <path d="M8.4 17.2h7.2"/>
   </g>
   <g fill="none" stroke="url(#eclipseGold)" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="12" cy="12" r="8.4" />
-      <circle cx="12" cy="12" r="2.1" />
-      <path d="M12 6.7v2.3M12 15v2.3M6.7 12h2.3M15 12h2.3" />
-      <path d="m8.3 8.3 1.6 1.6M14.1 14.1l1.6 1.6M15.7 8.3l-1.6 1.6M9.9 14.1l-1.6 1.6" />
-      <circle cx="17" cy="8.3" r="1.05" fill="url(#eclipseGoldHot)" stroke="none" />
+    <rect x="4.6" y="4.8" width="14.8" height="15.4" rx="2.8"/>
+    <path d="M19.6 8.2V5.2"/>
+    <circle cx="19.8" cy="4.2" r="1.05" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
+    <rect x="7.2" y="8" width="9.6" height="6.4" rx="1.4"/>
+    <circle cx="9.7" cy="11.2" r="0.85" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
+    <circle cx="12" cy="11.2" r="0.85" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
+    <circle cx="14.3" cy="11.2" r="0.85" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
+    <path d="M8.4 17.2h7.2"/>
   </g>
 </svg>

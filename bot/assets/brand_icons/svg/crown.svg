@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 24 24">
+  <!-- ECLIPSE original artwork: drawn from scratch for the ECLIPSE project -->
   <defs>
     <linearGradient id="eclipseGold" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#FFF4CC"/>
@@ -11,12 +12,16 @@
       <stop offset="1" stop-color="#F1C567"/>
     </linearGradient>
   </defs>
-  <g fill="none" stroke="#3B260D" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.9">
-    <path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z" />
-  <path d="M5 21h14" />
+  <g fill="none" stroke="#3B260D" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.92">
+    <path d="M4.6 17.2 3.4 7.4l5 4L12 4.6l3.6 6.8 5-4-1.2 9.8zM5.4 20.4h13.2"/>
+    <circle cx="3.9" cy="7.5" r="1" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
+    <circle cx="12" cy="4.6" r="1.1" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
+    <circle cx="20.1" cy="7.5" r="1" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
   </g>
   <g fill="none" stroke="url(#eclipseGold)" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z" />
-  <path d="M5 21h14" />
+    <path d="M4.6 17.2 3.4 7.4l5 4L12 4.6l3.6 6.8 5-4-1.2 9.8zM5.4 20.4h13.2"/>
+    <circle cx="3.9" cy="7.5" r="1" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
+    <circle cx="12" cy="4.6" r="1.1" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
+    <circle cx="20.1" cy="7.5" r="1" fill="url(#eclipseGoldHot)" stroke="#3B260D" stroke-width="0.7"/>
   </g>
 </svg>
