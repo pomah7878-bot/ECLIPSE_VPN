@@ -361,7 +361,7 @@ class PublishDryRunTest(unittest.IsolatedAsyncioTestCase):
 
 
 class PublishFlowTest(unittest.IsolatedAsyncioTestCase):
-    async def test_creates_pack_saves_bundle_and_enables_icons(self):
+    async def _publish(self, missing_message: str):
         from scripts import publish_brand_icons as pub
 
         class FakeSticker:
@@ -389,7 +389,7 @@ class PublishFlowTest(unittest.IsolatedAsyncioTestCase):
                 if not self.stickers:
                     raise TelegramBadRequest(
                         method=SimpleNamespace(name=name),
-                        message="Bad Request: STICKER_SET_NOT_FOUND",
+                        message=missing_message,
                     )
                 return FakeSet(self.stickers)
 
@@ -413,7 +413,12 @@ class PublishFlowTest(unittest.IsolatedAsyncioTestCase):
                 mock.patch("database.requests.set_setting") as set_setting, \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(await pub.publish(args), 0)
+        return fake, save_bundle, set_setting
 
+    async def test_creates_pack_saves_bundle_and_enables_icons(self):
+        from bot.services import button_icons as bi
+
+        fake, save_bundle, set_setting = await self._publish("Bad Request: STICKER_SET_NOT_FOUND")
         self.assertEqual(fake.created["name"], "eclipse_exclusive_by_test_bot")
         self.assertEqual(fake.created["user_id"], 123)
         self.assertEqual(fake.created["sticker_type"], "custom_emoji")
@@ -427,6 +432,19 @@ class PublishFlowTest(unittest.IsolatedAsyncioTestCase):
         values = {call.args[0]: call.args[1] for call in set_setting.call_args_list}
         self.assertEqual(values[bi.KEY_ENABLED], "1")
         self.assertEqual(values[bi.KEY_PACK], "eclipse_exclusive_by_test_bot")
+        fake.session.close.assert_awaited_once()
+
+    async def test_creates_pack_when_telegram_answers_stickerset_invalid(self):
+        """Telegram отвечает STICKERSET_INVALID на запрос ещё не созданного набора."""
+        from bot.services import button_icons as bi
+
+        fake, save_bundle, set_setting = await self._publish("Bad Request: STICKERSET_INVALID")
+        self.assertIsNotNone(fake.created)
+        self.assertEqual(fake.created["name"], "eclipse_exclusive_by_test_bot")
+        self.assertEqual(len(fake.stickers), len(MANIFEST["icons"]))
+        self.assertEqual(save_bundle.call_args.args[0], "eclipse_exclusive_by_test_bot")
+        values = {call.args[0]: call.args[1] for call in set_setting.call_args_list}
+        self.assertEqual(values[bi.KEY_ENABLED], "1")
         fake.session.close.assert_awaited_once()
 
 
