@@ -75,7 +75,8 @@ def _pair_bonus_with_app(markup: InlineKeyboardMarkup) -> InlineKeyboardMarkup:
 def colorize(markup: InlineKeyboardMarkup) -> InlineKeyboardMarkup:
     """Новая клавиатура с единым фирменным стилем ECLIPSE: подпись, иконка и цвет."""
     from bot.services import brand_buttons, button_icons
-    icons = button_icons.icon_map() if button_icons.is_enabled() else {}
+    icons = (button_icons.icon_map()
+             if button_icons.is_enabled() and button_icons.custom_icons_visible() else {})
     changed, rows = False, []
     for row in markup.inline_keyboard:
         new_row = []

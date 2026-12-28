@@ -159,6 +159,8 @@ async def publish(args) -> int:
     bot = Bot(token=token)
     try:
         me = await bot.get_me()
+        usernames = [str(u).lower() for u in (getattr(me, "active_usernames", None) or []) if u]
+        extra_username = any(u != (me.username or "").lower() for u in usernames)
         pack = _pack_name(short_name, me.username or "", args.name)
 
         existing = None
@@ -213,10 +215,16 @@ async def publish(args) -> int:
 
         # Настройки бота — тем же путём, что и админка.
         from database.requests import set_setting
+        set_setting(bi.KEY_OWNER_ID, str(owner_id))
+        set_setting(bi.KEY_EXTRA_USERNAME, "1" if extra_username else "0")
         set_setting(bi.KEY_PACK, pack)
         set_setting(bi.KEY_MAP, json.dumps(mapping, ensure_ascii=False))
         set_setting(bi.KEY_ENABLED, "1")
-        print("Иконки включены в настройках бота.")
+        if extra_username:
+            print("Иконки включены в настройках бота (у бота есть дополнительный юзернейм — кастомные иконки доступны).")
+        else:
+            print("Иконки включены в настройках бота. Если у владельца нет Telegram Premium, "
+                  "кнопки автоматически используют обычные фирменные эмодзи.")
         print(f"Набор в Telegram: https://t.me/addemoji/{pack}")
         print("Проверка в боте: админка → Вид главной → «👁 Проверить».")
         return 0

@@ -372,6 +372,12 @@ async def main():
     _throttle = ThrottlingMiddleware(default_limit=_normal_limit, admin_limit=120)
     dp.message.outer_middleware(_throttle)
     dp.callback_query.outer_middleware(_throttle)
+    # Telegram Premium владельца бота: от него зависит, показывать ли custom emoji
+    # на кнопках или откатываться на обычные фирменные эмодзи.
+    from bot.middlewares.owner_premium import OwnerPremiumMiddleware
+    _owner_premium = OwnerPremiumMiddleware()
+    dp.message.outer_middleware(_owner_premium)
+    dp.callback_query.outer_middleware(_owner_premium)
     _user_ctx = UserContextMiddleware()
     dp.message.outer_middleware(_user_ctx)
     dp.callback_query.outer_middleware(_user_ctx)

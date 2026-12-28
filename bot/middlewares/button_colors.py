@@ -103,10 +103,13 @@ class ButtonColorsMiddleware(BaseRequestMiddleware):
                 prepared = brand_buttons.normalize_markup(styled)
                 if prepared is not styled:
                     styled = prepared
-                candidate = button_icons.style_markup(styled, button_icons.icon_map())
-                if candidate is not styled:
-                    styled = candidate
-                    icons_applied = True
+                # Кастомные иконки заменяют эмодзи, только когда Telegram их покажет.
+                # Иначе оставляем фирменные эмодзи (⚡🔑🛒…) — кнопки не остаются пустыми.
+                if button_icons.custom_icons_visible():
+                    candidate = button_icons.style_markup(styled, button_icons.icon_map())
+                    if candidate is not styled:
+                        styled = candidate
+                        icons_applied = True
         except Exception as e:  # noqa: BLE001
             logger.debug("button styling skipped: %s", e)
             branded, styled, icons_applied = original, original, False

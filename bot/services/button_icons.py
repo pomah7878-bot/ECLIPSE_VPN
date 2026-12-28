@@ -14,6 +14,7 @@ Telegram умеет показывать перед текстом кнопки 
 """
 import json
 import logging
+import os
 import re
 from pathlib import Path
 from typing import Dict, Optional, Tuple
@@ -25,6 +26,12 @@ logger = logging.getLogger(__name__)
 KEY_ENABLED = "button_icons_enabled"
 KEY_PACK = "button_icon_pack"
 KEY_MAP = "button_icon_map"
+# Telegram показывает icon_custom_emoji_id на кнопках только боту, купившему
+# дополнительный юзернейм на Fragment, или если у владельца бота есть Telegram Premium.
+# Bot API не умеет спросить это напрямую — статус владельца запоминаем из его update.
+KEY_PREMIUM = "button_icons_owner_premium"
+KEY_EXTRA_USERNAME = "button_icons_extra_username"
+KEY_OWNER_ID = "button_icons_owner_id"
 
 _VS16 = "️"
 _ZWJ = "‍"
@@ -174,6 +181,50 @@ def active() -> bool:
     return is_enabled() and bool(icon_map())
 
 
+def owner_id() -> Optional[int]:
+    """user_id владельца набора/бота: из настроек, окружения или первого ADMIN_IDS."""
+    raw = _get(KEY_OWNER_ID, "").strip()
+    if raw.isdigit():
+        return int(raw)
+    for name in ("BRAND_ICONS_OWNER_ID", "OWNER_ID"):
+        value = (os.environ.get(name) or "").strip()
+        if value.isdigit():
+            return int(value)
+    try:
+        from config import ADMIN_IDS
+        for value in ADMIN_IDS or []:
+            if str(value).isdigit() and int(value) > 0:
+                return int(value)
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def note_premium(user_id: int, is_premium: bool) -> Optional[bool]:
+    """Запоминает Telegram Premium владельца (из update.from_user.is_premium)."""
+    try:
+        uid = int(user_id)
+    except (TypeError, ValueError):
+        return None
+    if owner_id() != uid:
+        return None
+    value = "1" if is_premium else "0"
+    if _get(KEY_PREMIUM, "") != value:
+        from database.requests import set_setting
+        set_setting(KEY_PREMIUM, value)
+    return bool(is_premium)
+
+
+def custom_icons_visible() -> bool:
+    """Доступны ли кастомные иконки в кнопках у этого бота.
+
+    True, если у владельца бота записан Telegram Premium или у бота есть
+    дополнительный (купленный на Fragment) юзернейм. Пока статус неизвестен,
+    безопаснее показать обычные эмодзи, чем кнопки вовсе без значков.
+    """
+    return _get(KEY_EXTRA_USERNAME, "0") == "1" or _get(KEY_PREMIUM, "0") == "1"
+
+
 # ── фирменный набор ECLIPSE Signature ───────────────────────────────────────
 
 BUNDLE_DIR = Path(__file__).resolve().parents[1] / "assets" / "brand_icons"
@@ -237,7 +288,7 @@ def bundled_active() -> bool:
     return bool(info and is_enabled() and pack_name() == str(info["name"]))
 
 
-def toggle_bundled_pack() -> Optional[bool]:
+def toggle_bundled_pack(premium: Optional[bool] = None) -> Optional[bool]:
     """Включает/выключает фирменный набор ECLIPSE.
 
     True — набор включён, False — выключен, None — набор ещё не опубликован
@@ -251,6 +302,9 @@ def toggle_bundled_pack() -> Optional[bool]:
         set_enabled(False)
         return False
     apply_bundled_pack()
+    if premium is not None:
+        from database.requests import set_setting
+        set_setting(KEY_PREMIUM, "1" if premium else "0")
     return True
 
 

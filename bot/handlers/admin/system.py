@@ -212,7 +212,7 @@ async def toggle_brand_icons_from_settings(callback: CallbackQuery):
         await callback.answer("⛔ Доступ запрещён", show_alert=True)
         return
     from bot.services import button_icons as bi
-    enabled = bi.toggle_bundled_pack()
+    enabled = bi.toggle_bundled_pack(premium=bool(getattr(callback.from_user, "is_premium", False)))
     if enabled is None:
         await callback.answer(
             "Фирменный набор ещё не загружен в Telegram. На сервере один раз выполните: "
@@ -221,9 +221,14 @@ async def toggle_brand_icons_from_settings(callback: CallbackQuery):
         )
         return
     await _render_bot_settings(callback)
-    await callback.answer(
-        "✅ Иконки ECLIPSE включены" if enabled else "⚪ Иконки ECLIPSE выключены"
-    )
+    if not enabled:
+        answer = "⚪ Иконки ECLIPSE выключены"
+    elif bi.custom_icons_visible():
+        answer = "✅ Иконки ECLIPSE включены"
+    else:
+        answer = ("✨ Иконки ECLIPSE включены — без Telegram Premium кнопки получают "
+                  "обычные фирменные эмодзи")
+    await callback.answer(answer)
 
 
 async def _show_bot_mode_confirm(callback: CallbackQuery, target: str):
