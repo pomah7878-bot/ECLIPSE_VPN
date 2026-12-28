@@ -165,7 +165,14 @@ async def publish(args) -> int:
         try:
             existing = await bot.get_sticker_set(pack)
         except TelegramBadRequest as exc:
-            if "STICKER_SET_NOT_FOUND" not in str(exc) and "not found" not in str(exc).lower():
+            # Для несуществующего набора Telegram может ответить и STICKER_SET_NOT_FOUND,
+            # и STICKERSET_INVALID (так он отвечает для custom_emoji-наборов).
+            text = str(exc).lower()
+            if (
+                "sticker_set_not_found" not in text
+                and "stickerset_invalid" not in text
+                and "not found" not in text
+            ):
                 raise
 
         if existing is not None:
