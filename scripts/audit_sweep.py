@@ -197,6 +197,13 @@ check(
     "админский предпросмотр иконок",
     "admin_btn_icons_preview" in text("bot/handlers/admin/main_view.py"),
 )
+check(
+    "фирменный набор ECLIPSE Signature подключён к админке",
+    os.path.exists("bot/assets/brand_icons/manifest.json")
+    and os.path.exists("scripts/publish_brand_icons.py")
+    and "admin_btn_icons_brand" in text("bot/handlers/admin/main_view.py")
+    and "apply_bundled_pack" in text("bot/services/button_icons.py"),
+)
 
 # ── Приватность и нагрузка ────────────────────────────────────────────────
 check(

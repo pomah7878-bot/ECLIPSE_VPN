@@ -116,7 +116,7 @@ jobs:
 
       - name: Button icons tests (branding)
         run: |
-          python -m unittest tests.test_button_icons -v
+          python -m unittest tests.test_button_icons tests.test_brand_icons -v
 
       # Регрессия аудита: если кто-то откатит CSRF, IDOR-проверку, блокировку
       # автообновления или уведомления — CI это поймает.

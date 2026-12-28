@@ -53,6 +53,8 @@ def _text(view: str) -> str:
     from bot.services import button_icons as bi
     ic = '🟢 включены' if bi.is_enabled() else '⚪ выключены'
     pk = f"<code>{bi.pack_name()}</code> ({len(bi.icon_map())} иконок)" if bi.icon_map() else 'не выбран'
+    brand_pack = ('готова — можно подключить' if bi.bundled_ready()
+                  else 'ещё не опубликована (скрипт publish_brand_icons.py)')
     return (
         "🏠 <b>Вид главной страницы</b>\n\n"
         f"Сейчас: <b>{VIEW_LABELS.get(view, view)}</b>\n\n"
@@ -71,6 +73,7 @@ def _text(view: str) -> str:
         "<b>🌌 Космическая тема</b> — теперь стиль «🌌 Космос» в «Интеграции → Сайт → 🎨 Оформление сайта»\n\n"
         f"<b>🎨 Иконки на кнопках:</b> {ic}\n"
         f"• набор: {pk}\n"
+        f"• фирменный набор ECLIPSE Signature: {brand_pack}\n"
         "• вместо обычного эмодзи в начале кнопки показывается иконка из набора (часто анимированная)\n"
         "• нужен набор пользовательских эмодзи (t.me/addemoji/…); у владельца бота должен быть Telegram Premium, "
         "иначе Telegram иконки не покажет, и бот сам вернёт обычные кнопки\n\n"
@@ -104,6 +107,7 @@ def _kb(view: str) -> InlineKeyboardMarkup:
         )],
         [InlineKeyboardButton(text='📦 Набор иконок', callback_data='admin_btn_icons_pack'),
          InlineKeyboardButton(text='👁 Проверить', callback_data='admin_btn_icons_preview')],
+        [InlineKeyboardButton(text='✨ Фирменный набор ECLIPSE', callback_data='admin_btn_icons_brand')],
         [back_button('admin_bot_settings'), home_button()],
     ])
 
@@ -196,12 +200,16 @@ async def cb_icons_preview(callback: CallbackQuery):
     if not icons:
         await callback.answer('Сначала выберите набор иконок: кнопка «📦 Набор иконок»', show_alert=True)
         return
-    # Кнопки отправляем с обычными эмодзи: иконки подставит тот же middleware,
+    # Реальные подписи главного меню: иконки подставит тот же middleware,
     # который оформляет сообщения бота. Так предпросмотр проверяет реальный путь.
-    samples = list(icons)[:6]
+    samples = [
+        'Подключиться', 'Мои ключи', 'Тарифы', 'Пополнить',
+        'Пригласить', 'AI-помощник', 'Инструкция', 'Приложение',
+        'Новости', 'Сайт', 'Админ-панель',
+    ]
     rows, row = [], []
-    for emoji in samples:
-        row.append(InlineKeyboardButton(text=f'{emoji} Пример', callback_data='admin_bot_settings'))
+    for label in samples:
+        row.append(InlineKeyboardButton(text=label, callback_data='admin_btn_icons_preview'))
         if len(row) == 2:
             rows.append(row)
             row = []
@@ -216,11 +224,34 @@ async def cb_icons_preview(callback: CallbackQuery):
     await callback.answer()
 
 
+@router.callback_query(F.data == 'admin_btn_icons_brand')
+async def cb_icons_brand(callback: CallbackQuery):
+    """Подключает уже опубликованный фирменный набор ECLIPSE Signature."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer('⛔ Доступ запрещён', show_alert=True)
+        return
+    from bot.services import button_icons as bi
+    info = bi.apply_bundled_pack()
+    if not info:
+        await callback.answer(
+            'Фирменный набор ещё не загружен в Telegram. На сервере один раз выполните: '
+            'python scripts/publish_brand_icons.py',
+            show_alert=True,
+        )
+        return
+    await _show(callback)
+    await callback.answer(f"✅ Включён набор ECLIPSE Signature: {len(info['map'])} иконок")
+
+
 @router.callback_query(F.data == 'admin_btn_icons_pack')
 async def cb_icons_pack(callback: CallbackQuery, state: FSMContext):
     if not is_admin(callback.from_user.id):
         await callback.answer('⛔ Доступ запрещён', show_alert=True)
         return
+    from bot.services import button_icons as bi
+    total = len(bi.MENU_EMOJI)
+    good = max(1, round(total * 0.75))
+    low = max(1, total // 2)
     await state.set_state(IconPackState.waiting_pack)
     await safe_edit_or_send(
         callback.message,
@@ -229,9 +260,9 @@ async def cb_icons_pack(callback: CallbackQuery, state: FSMContext):
         "Подойдёт любой набор, в том числе анимированный.\n\n"
         "<b>Как выбрать:</b>\n"
         "• один набор в едином стиле, лучше контурный\n"
-        "• важнее всего иконки: ⬅ 🈴 🔑 🔄 🎁 💳 💰 👤 👥 📋 📊 ⚙ 🌐\n"
+        "• для главного меню важнее всего: ⚡ 🔑 🛒 💳 💰 👥 📖 📲 📰 🌐 ⚙\n"
         "• после загрузки бот покажет, сколько эмодзи меню покрыто и каких не хватает\n"
-        "• от 35 из 46 — хороший набор; меньше 25 — лучше поискать другой\n"
+        f"• от {good} из {total} — хороший набор; меньше {low} — лучше поискать другой\n"
         "• чего не хватает, остаётся обычным эмодзи, ничего не ломается\n\n"
         "<b>Нужен Premium у владельца бота</b> (аккаунта, на который он зарегистрирован), иначе Telegram "
         "иконки не покажет.",

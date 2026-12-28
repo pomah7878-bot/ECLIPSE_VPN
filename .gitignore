@@ -37,6 +37,10 @@ bot/webapp/static/favicon-32x32.png
 bot/webapp/static/favicon-16x16.png
 bot/webapp/static/.favicon-round*
 
+# Публикация фирменных иконок в Telegram: имя набора и custom_emoji_id привязаны
+# к конкретному боту/установке, создаётся scripts/publish_brand_icons.py.
+bot/assets/brand_icons/pack.json
+
 # Virtual Environment
 venv/
 env/
