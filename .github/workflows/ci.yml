@@ -106,6 +106,10 @@ jobs:
         run: |
           python -m unittest tests.test_app_page -v
 
+      - name: App landing content tests (unified palette, platforms, screenshots)
+        run: |
+          python -m unittest tests.test_landing_content -v
+
       - name: Reliability tests (cascade diagnostics, probe persistence, smoke)
         run: |
           python -m unittest tests.test_cascade_check tests.test_probe_persistence tests.test_smoke_check -v

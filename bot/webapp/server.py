@@ -1808,13 +1808,38 @@ async def handle_robots_txt(request: web.Request) -> web.Response:
     return web.Response(text="\n".join(lines) + "\n", content_type="text/plain")
 
 
+_APP_LANDING_SITEMAP = (
+    ("/app", "app_premium.html", "weekly", "0.9"),
+    ("/app/phone", "app_phone_premium.html", "weekly", "0.8"),
+    ("/app/tv", "app_tv_premium.html", "weekly", "0.7"),
+    ("/app/windows", "app_windows_premium.html", "weekly", "0.8"),
+)
+
+
+def _sitemap_template_lastmod(template_name: str) -> Optional[str]:
+    """Дата изменения шаблона в UTC — для lastmod в sitemap."""
+    try:
+        mtime = os.path.getmtime(os.path.join(_TEMPLATES_DIR, template_name))
+    except OSError:
+        return None
+    return datetime.fromtimestamp(mtime, tz=timezone.utc).strftime("%Y-%m-%d")
+
+
 async def handle_sitemap_xml(request: web.Request) -> web.Response:
-    """GET /sitemap.xml — публичные страницы сайта (включённые в админке)."""
+    """GET /sitemap.xml — публичные страницы сайта и лендинг приложений."""
     from database.requests import get_effective_webapp_url, is_welcome_page_enabled
     from bot.services import server_status
     base = (get_effective_webapp_url() or "").rstrip("/")
     paths = ["/shop"] + (["/welcome"] if is_welcome_page_enabled() else []) + (["/status"] if server_status.is_enabled() else [])
     urls = "".join(f"<url><loc>{_html_module.escape(base + p)}</loc></url>" for p in paths) if base else ""
+    if base:
+        for path, template, changefreq, priority in _APP_LANDING_SITEMAP:
+            lastmod = _sitemap_template_lastmod(template)
+            lastmod_tag = f"<lastmod>{lastmod}</lastmod>" if lastmod else ""
+            urls += (
+                f"<url><loc>{_html_module.escape(base + path)}</loc>{lastmod_tag}"
+                f"<changefreq>{changefreq}</changefreq><priority>{priority}</priority></url>"
+            )
     return web.Response(text='<?xml version="1.0" encoding="UTF-8"?>\n'
                         f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n',
                         content_type="application/xml")
