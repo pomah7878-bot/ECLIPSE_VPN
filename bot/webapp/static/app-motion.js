@@ -24,7 +24,7 @@
     }
 
     // Демонстрации приложений запускаются при входе блока в кадр:
-    // TV — обход меню пультом, Windows — окно → подключение → настройки.
+    // TV — обход меню пультом, Windows — окно: отключено → подключено.
     var demos = Array.prototype.slice.call(document.querySelectorAll('[data-motion-demo]'));
     if (reduced || !('IntersectionObserver' in window)) {
         demos.forEach(function (el) { el.classList.add('is-visible'); });
